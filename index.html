@@ -267,7 +267,9 @@ function planDate(p){
   const last=new Date(Date.UTC(y+1911,m,0)).getUTCDate();
   return month+'/'+String(Math.min(p.day,last)).padStart(2,'0');
 }
-const quote=code=>state.quoteWorker&&market.quotes[code]?.source==='mis'?market.quotes[code]:null;
+const defaultQuoteWorker='https://gugu-stock-quotes.tychen2107.workers.dev';
+const activeQuoteWorker=()=>state.quoteWorker||defaultQuoteWorker;
+const quote=code=>market.quotes[code]?.source==='mis'?market.quotes[code]:null;
 function brokerEstimate(p,q){
   if(!p.shares)return {value:0,fee:0,tax:0};
   const broker=account(p.account);
@@ -351,7 +353,7 @@ function overview(){
     (t.value===null?'':amountCell('目前市值',cash(t.value)))+'</div>'+
     (t.total===null?'':'<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）。預估未實現損益＝市值 − 投資成本 − 預估賣出手續費 − 預估證交稅。</small>')+
     (t.value!==null&&t.unrealized===null?'<p class="muted">部分標的的證交稅率尚未支援，暫不顯示合計預估損益。</p>':'')+
-    '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+ (state.quoteWorker?btn('更新股價','refresh'):'')+'</div>'+
+    '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+btn('更新股價','refresh')+'</div>'+
     (rows.some(p=>!state.closed.includes(p.account+'|'+p.code))?
       rows.filter(p=>!state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,false)).join(''):
       '<p class="muted">新增買入紀錄，或輸入期初股數與總成本。</p>')+'</section>'+
@@ -399,7 +401,7 @@ function settings(){
         '<span class="broker-fee-min">最低 '+cash(a[m])+'</span></small>').join('')+
       '</div></article>').join('')+
     '<div class="row">'+btn('月股息目標 '+cash(state.goal),'goal')+btn('匯出備份','backup')+btn('匯入備份','restore')+'</div>'+
-    '<div class="row">'+btn(state.quoteWorker?'行情 Worker 已設定':'設定行情 Worker','quoteWorker')+'</div>'+
+    '<div class="row">'+btn('行情來源設定','quoteWorker')+'</div>'+
     '<p class="muted">資料同步到目前登入的 Google 帳號。也可以匯入舊版手帳的 JSON 備份。</p></section>';
 }
 let tradeMode='';
@@ -424,18 +426,17 @@ function workerUrl(value){
   return url.origin;
 }
 function editQuoteWorker(){
-  modal('行情 Worker',input('url','Worker 網址',state.quoteWorker??'','url','placeholder="https://gugu-stock-quotes.你的名稱.workers.dev"'),
+  modal('行情 Worker',input('url','Worker 網址',state.quoteWorker??'','url','placeholder="'+defaultQuoteWorker+'"'),
     async data=>{
       const quoteWorker=data.url.trim()?workerUrl(data.url):'';
       await save({...state,quoteWorker});
-      if(quoteWorker)refresh();
-      else status('');
+      refresh();
     });
 }
 let fetching=false;
 async function refresh(){
-  if(fetching||!state.quoteWorker)return;
-  const endpoint=state.quoteWorker;
+  if(fetching)return;
+  const endpoint=activeQuoteWorker();
   const codes=[...new Set([...positions(state.trades).filter(p=>p.shares),...state.plans.filter(p=>p.active==='yes')].map(x=>x.code))].sort();
   if(!codes.length)return;
   fetching=true;status('更新最新成交價中…');
@@ -449,7 +450,7 @@ async function refresh(){
       if(!response.ok)throw Error('行情服務暫時無法使用。');
       const payload=await response.json();
       if(!Array.isArray(payload.quotes))throw Error('行情回應格式有誤。');
-      if(state.quoteWorker!==endpoint)return;
+      if(activeQuoteWorker()!==endpoint)return;
       for(const row of payload.quotes){
         if(!batch.includes(row.code)||!Number.isFinite(row.price)||row.price<=0||
             !/^\d{8}$/.test(row.date)||!/^\d{2}:\d{2}:\d{2}$/.test(row.time))continue;
@@ -465,7 +466,7 @@ async function refresh(){
     }
     status(count?'已更新 '+fmt(count)+' 檔成交價。':'暫時沒有新成交價，已有的報價會保留原時間。');
   }catch(err){
-    if(state.quoteWorker===endpoint)status(count?'已更新 '+fmt(count)+' 檔，其餘行情暫時無法取得。':err.message);
+    if(activeQuoteWorker()===endpoint)status(count?'已更新 '+fmt(count)+' 檔，其餘行情暫時無法取得。':err.message);
   }finally{
     fetching=false;
     try{localStorage.setItem(publicKey,JSON.stringify(market))}catch{}
