@@ -267,10 +267,7 @@ function planDate(p){
   const last=new Date(Date.UTC(y+1911,m,0)).getUTCDate();
   return month+'/'+String(Math.min(p.day,last)).padStart(2,'0');
 }
-const quote=code=>{
-  const manual=state.quotes[code], official=market.quotes[code];
-  return manual&&(!official||manual.date>=official.date)?manual:official;
-};
+const quote=code=>state.quoteWorker&&market.quotes[code]?.source==='mis'?market.quotes[code]:null;
 function brokerEstimate(p,q){
   if(!p.shares)return {value:0,fee:0,tax:0};
   const broker=account(p.account);
@@ -327,13 +324,13 @@ function holdingCard(p,closed){
     amountCell('累積實收股息',cash(s.div))+
     (p.shares?amountCell('含息成本（投資成本減股息）',cash(s.cost-s.div))+
       amountCell('每股含息成本','NT$ '+twoDecimals.format((s.cost-s.div)/p.shares)):'')+
-    (p.shares&&q?amountCell(state.quotes[p.code]===q?'手動股價':'收盤價',cash(q.price)+' · '+esc(q.date))+
+    (p.shares&&q?amountCell('最新成交價',cash(q.price)+' · '+esc(q.date+' '+q.time))+
       amountCell('市值',cash(s.value)):'')+
     (p.shares&&q&&s.unrealized!==null?
       amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
       amountCell('預估損益',colored(s.unrealized))+
       amountCell('預估報酬率',s.cost?twoDecimals.format(s.unrealized/s.cost*100)+'%':'—'):'')+'</div>'+
-    '<div class="row holding-actions">'+btn('手動股價','quote',p.code)+
+    '<div class="row holding-actions">'+
     (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
     btn('刪除股票','removeStock',id)+'</div></article>';
 }
@@ -353,9 +350,8 @@ function overview(){
     amountCell('累計實收股息',cash(t.div))+
     (t.value===null?'':amountCell('目前市值',cash(t.value)))+'</div>'+
     (t.total===null?'':'<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）。預估未實現損益＝市值 − 投資成本 − 預估賣出手續費 − 預估證交稅。</small>')+
-    (t.value===null?'<p class="muted">有持股缺少行情，補齊股價後會顯示市值與預估損益。</p>':
-        t.unrealized===null?'<p class="muted">部分標的的證交稅率尚未支援，暫不顯示合計預估損益。</p>':'')+
-    '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+btn('更新股價','refresh')+'</div>'+
+    (t.value!==null&&t.unrealized===null?'<p class="muted">部分標的的證交稅率尚未支援，暫不顯示合計預估損益。</p>':'')+
+    '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+ (state.quoteWorker?btn('更新股價','refresh'):'')+'</div>'+
     (rows.some(p=>!state.closed.includes(p.account+'|'+p.code))?
       rows.filter(p=>!state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,false)).join(''):
       '<p class="muted">新增買入紀錄，或輸入期初股數與總成本。</p>')+'</section>'+
@@ -389,10 +385,10 @@ function plans(){
       const shares=q?estimate(p,account(p.account),q.price):null;
       return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
         '<div>計畫扣款 '+date+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>'+
-        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':p.active==='no'?'已暫停':shares===null?'待確認 · 尚無股價':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+cash(q.price)+'）')+'</p>'+
+        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+cash(q.price)+'）')+'</p>'+
         '<div class="row">'+btn('修改計畫','editPlan',p.id)+(existing?btn('查看成交','editTx',existing.id):
-        p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+btn('手動股價','quote',p.code)+'</div></article>';
-    }).join(''):'<p class="muted">設定扣款日和每月預算，就能試算預計買入股數。</p>')+'</section>';
+        p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+'</div></article>';
+    }).join(''):'<p class="muted">設定扣款日和每月預算。</p>')+'</section>';
 }
 function settings(){
   return '<section class="card"><div class="row"><h2 class="brush">券商帳戶</h2>'+btn('＋ 新增帳戶','newAccount')+'</div>'+
@@ -403,6 +399,7 @@ function settings(){
         '<span class="broker-fee-min">最低 '+cash(a[m])+'</span></small>').join('')+
       '</div></article>').join('')+
     '<div class="row">'+btn('月股息目標 '+cash(state.goal),'goal')+btn('匯出備份','backup')+btn('匯入備份','restore')+'</div>'+
+    '<div class="row">'+btn(state.quoteWorker?'行情 Worker 已設定':'設定行情 Worker','quoteWorker')+'</div>'+
     '<p class="muted">資料同步到目前登入的 Google 帳號。也可以匯入舊版手帳的 JSON 備份。</p></section>';
 }
 let tradeMode='';
@@ -418,61 +415,62 @@ function render(){
   const mode=$('[name=tradeMode]');
   if(mode)mode.onchange=()=>{tradeMode=mode.value;render()};
 }
-function editQuote(code){
-  const q=quote(code);
-  modal(code+' 手動股價',input('price','每股價格',q?.price??'','number','required min=".01" step=".01"')+
-    input('date','行情日期（民國年）',q?.date??today()),d=>{
-      const date=roc(d.date);
-      if(date>today())throw Error('行情日期不可晚於今天。');
-      return save({...state,quotes:{...state.quotes,[code]:{price:Number(d.price),date,name:q?.name??''}}});
-    });
+function workerUrl(value){
+  let url;
+  try{url=new URL(value.trim())}catch{throw Error('請貼上完整的 Worker HTTPS 網址。')}
+  if(url.protocol!=='https:'||!url.hostname.endsWith('.workers.dev')||url.username||url.password||url.port){
+    throw Error('請使用 Cloudflare 提供的 workers.dev HTTPS 網址。');
+  }
+  return url.origin;
 }
-function marketDate(value){
-  const digits=String(value??'').replace(/\D/g,'');
-  if(digits.length===8)return roc((Number(digits.slice(0,4))-1911)+digits.slice(4));
-  return roc(digits);
+function editQuoteWorker(){
+  modal('行情 Worker',input('url','Worker 網址',state.quoteWorker??'','url','placeholder="https://gugu-stock-quotes.你的名稱.workers.dev"'),
+    async data=>{
+      const quoteWorker=data.url.trim()?workerUrl(data.url):'';
+      await save({...state,quoteWorker});
+      if(quoteWorker)refresh();
+      else status('');
+    });
 }
 let fetching=false;
 async function refresh(){
-  if(fetching)return;
-  fetching=true;status('更新收盤行情中…');
-  const urls=['https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL','https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes'];
+  if(fetching||!state.quoteWorker)return;
+  const endpoint=state.quoteWorker;
+  const codes=[...new Set([...positions(state.trades).filter(p=>p.shares),...state.plans.filter(p=>p.active==='yes')].map(x=>x.code))].sort();
+  if(!codes.length)return;
+  fetching=true;status('更新最新成交價中…');
+  let count=0;
   try{
-    const results=await Promise.allSettled(urls.map(async url=>{
+    for(let offset=0;offset<codes.length;offset+=20){
+      const batch=codes.slice(offset,offset+20);
+      const url=new URL('/quotes',endpoint);
+      url.searchParams.set('codes',batch.join(','));
       const response=await fetch(url,{signal:AbortSignal.timeout(12000)});
-      if(!response.ok)throw Error('行情服務暫時無法使用');
-      const rows=await response.json();
-      if(!Array.isArray(rows))throw Error('行情格式有誤');
-      return rows;
-    }));
-    const quotes={...market.quotes}, names={...market.names};
-    const found=new Set();
-    for(const result of results){
-      if(result.status!=='fulfilled')continue;
-      for(const row of result.value){
-        const code=String(row.Code??row.SecuritiesCompanyCode??row.SecuritiesCode??'').trim();
-        if(!/^[0-9]{4,6}[A-Z]{0,2}$/.test(code))continue;
-        const name=String(row.Name??row.CompanyName??row.SecuritiesCompanyName??'').trim();
-        if(name)names[code]=name;
-        const price=Number(String(row.ClosingPrice??row.Close??'').replaceAll(',',''));
-        if(!(price>0&&Number.isFinite(price)))continue;
+      if(!response.ok)throw Error('行情服務暫時無法使用。');
+      const payload=await response.json();
+      if(!Array.isArray(payload.quotes))throw Error('行情回應格式有誤。');
+      if(state.quoteWorker!==endpoint)return;
+      for(const row of payload.quotes){
+        if(!batch.includes(row.code)||!Number.isFinite(row.price)||row.price<=0||
+            !/^\d{8}$/.test(row.date)||!/^\d{2}:\d{2}:\d{2}$/.test(row.time))continue;
         let date;
-        try{date=marketDate(row.Date??row.TradeDate)}catch{continue}
+        try{date=roc((Number(row.date.slice(0,4))-1911)+row.date.slice(4))}catch{continue}
         if(date>today())continue;
-        found.add(code);
-        if(!quotes[code]||date>=quotes[code].date)quotes[code]={price,date,name};
+        const prior=quote(row.code);
+        if(prior&&date+' '+row.time<prior.date+' '+prior.time)continue;
+        market.quotes[row.code]={price:row.price,date,time:row.time,source:'mis'};
+        if(row.name)market.names[row.code]=String(row.name);
+        count++;
       }
     }
-    market={names,quotes};
+    status(count?'已更新 '+fmt(count)+' 檔成交價。':'暫時沒有新成交價，已有的報價會保留原時間。');
+  }catch(err){
+    if(state.quoteWorker===endpoint)status(count?'已更新 '+fmt(count)+' 檔，其餘行情暫時無法取得。':err.message);
+  }finally{
+    fetching=false;
     try{localStorage.setItem(publicKey,JSON.stringify(market))}catch{}
     if(hydrated)render();
-    if($('dialog').open)$('form').elements.code?.dispatchEvent(new Event('market-ready'));
-    const held=positions(state.trades).filter(p=>p.shares);
-    const hasPriorQuotes=held.some(p=>quote(p.code));
-    status(found.size?'已更新 '+fmt(found.size)+' 檔收盤行情。':hasPriorQuotes?
-      '未取得最新行情，沿用已儲存的股價。':'未取得行情，可在持股卡片輸入手動股價。');
-  }catch(err){status(err.message)}
-  finally{fetching=false}
+  }
 }
 function download(){
   const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
@@ -506,6 +504,7 @@ function validBackup(data){
     if(code!==codeOf(code)||!goodNumber(q.price,.01))throw Error('備份的行情資料有誤。');
     q.date=roc(q.date);
   }
+  if(data.quoteWorker)data.quoteWorker=workerUrl(data.quoteWorker);
   const ended=new Set(positions(data.trades).filter(p=>!p.shares).map(p=>p.account+'|'+p.code));
   data.closed=Array.isArray(data.closed)?[...new Set(data.closed.filter(id=>ended.has(id)))]:[];
 
@@ -594,7 +593,7 @@ document.querySelector('main').addEventListener('click',async event=>{
         await save({...state,trades:state.trades.filter(x=>!belongs(x)),plans:state.plans.filter(x=>!belongs(x)),
           closed:state.closed.filter(key=>key!==id)});break;
       }
-      case 'quote':editQuote(id);break;
+      case 'quoteWorker':editQuoteWorker();break;
       case 'refresh':refresh();break;
       case 'goal':modal('月股息目標',input('goal','目標金額（元）',state.goal,'number','required min="1" step="1"'),
         d=>save({...state,goal:Number(d.goal)}));break;
