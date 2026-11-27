@@ -5,13 +5,38 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&amp;display=swap">
 <style>
 :root{--ink:#48352c;--muted:#725d51;--cream:#fffdf8;--line:#e8dacc;--blue:#d7e5ef;--coffee:#7d5540}
-*{box-sizing:border-box}body{margin:0;background:#f5efe6;color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:24px 16px 64px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{margin:4px 0;font-size:clamp(28px,6vw,42px);letter-spacing:.06em}h2,h3,p{margin:0 0 10px}small,.muted{color:var(--muted)}nav{justify-content:flex-start;margin:20px 0 12px}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--cream);border-radius:12px;padding:8px 11px;min-height:42px}button{cursor:pointer}button.primary,button[aria-current=true]{background:var(--coffee);color:white;border-color:var(--coffee)}section.card,article{background:var(--cream);border:1px solid var(--line);border-radius:22px;padding:16px;margin:10px 0}article{margin:0 0 9px;border-radius:15px}.brush{display:inline-block;position:relative;isolation:isolate;padding:0 8px}.brush:before{content:"";position:absolute;inset:18% -4px 3%;z-index:-1;background:repeating-linear-gradient(177deg,#ffffff23 0 1px,transparent 1px 4px),#dfc1a9;transform:rotate(-2deg);clip-path:polygon(1% 18%,12% 9%,44% 5%,94% 2%,99% 11%,96% 31%,100% 43%,97% 63%,99% 78%,92% 88%,43% 98%,0 95%,3% 75%,0 57%,3% 45%,0 35%)}.blue:before{background:repeating-linear-gradient(177deg,#ffffff38 0 1px,transparent 1px 4px),var(--blue)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.big{font-size:1.55rem;font-weight:750}.up{color:#aa3842}.down{color:#347055}progress{width:100%;accent-color:var(--coffee)}dialog{width:min(510px,calc(100% - 24px));max-height:90dvh;border:1px solid var(--line);border-radius:24px;background:var(--cream);color:var(--ink);padding:18px}dialog::backdrop{background:#36261c66}form label{display:block;margin-bottom:8px;font-size:.88rem}form label input,form label select{display:block;width:100%;margin-top:3px}form .row{margin-top:12px;justify-content:flex-end}.error{color:#aa3842}.stock{font-weight:700}.stock span{color:var(--muted);font-weight:500}#status{min-height:1.5em}[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;background:#f5efe6;color:var(--ink);font:16px/1.5 "LXGW WenKai TC","PingFang TC","Noto Sans TC",system-ui,sans-serif}main{max-width:850px;margin:auto;padding:24px 16px 64px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{margin:4px 0;font-size:clamp(28px,6vw,42px);letter-spacing:.06em}h2,h3,p{margin:0 0 10px}small,.muted{color:var(--muted)}nav{justify-content:flex-start;margin:20px 0 12px}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--cream);border-radius:12px;padding:8px 11px;min-height:42px}button{cursor:pointer}button.primary,button[aria-current=true]{background:var(--coffee);color:white;border-color:var(--coffee)}section.card,article{background:var(--cream);border:1px solid var(--line);border-radius:22px;padding:16px;margin:10px 0}article{margin:0 0 9px;border-radius:15px}.brush{display:inline-block;position:relative;isolation:isolate;padding:0 8px}.brush:before{content:"";position:absolute;inset:18% -4px 3%;z-index:-1;background:repeating-linear-gradient(177deg,#ffffff23 0 1px,transparent 1px 4px),#dfc1a9;transform:rotate(-2deg);clip-path:polygon(1% 18%,12% 9%,44% 5%,94% 2%,99% 11%,96% 31%,100% 43%,97% 63%,99% 78%,92% 88%,43% 98%,0 95%,3% 75%,0 57%,3% 45%,0 35%)}.blue:before{background:repeating-linear-gradient(177deg,#ffffff38 0 1px,transparent 1px 4px),var(--blue)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.big{font-size:1.55rem;font-weight:750}.up{color:#aa3842}.down{color:#347055}progress{width:100%;accent-color:var(--coffee)}dialog{width:min(510px,calc(100% - 24px));max-height:90dvh;border:1px solid var(--line);border-radius:24px;background:var(--cream);color:var(--ink);padding:18px}dialog::backdrop{background:#36261c66}form label{display:block;margin-bottom:8px;font-size:.88rem}form label input,form label select{display:block;width:100%;margin-top:3px}form .row{margin-top:12px;justify-content:flex-end}.error{color:#aa3842}.stock{font-weight:700}.stock span{color:var(--muted);font-weight:500}#status{min-height:1.5em}[hidden]{display:none!important}
+.app-heading{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.app-heading h1{margin:0;line-height:1.25}
+section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
+#session>.row{flex-wrap:nowrap;gap:6px}
+#sessionLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.875rem}
+#session button{flex:none;padding:4px 8px;min-height:44px;border-color:transparent;background:transparent;white-space:nowrap;font-size:.875rem}
+#sessionMessage:not(:empty){display:block;padding:0 0 6px;overflow-wrap:anywhere}
+.broker-fees{display:grid;gap:4px;margin-top:5px;color:var(--muted)}
+.broker-fee{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px}
+.broker-fee-min,.broker-fee-rate{white-space:nowrap;font-variant-numeric:tabular-nums}
+.trade-list{max-height:min(66dvh,39rem);overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;padding:4px}
+.trade-list:focus-visible{outline:2px solid var(--coffee);border-radius:12px}
+.trade-card{padding:9px 11px}
+.trade-heading,.trade-meta{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.trade-heading strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.trade-heading time,.trade-meta span{white-space:nowrap}
+.trade-kind{padding:0 6px;border-radius:6px;background:#edf1f4}
+.trade-kind-buy{color:#a2333c;background:#faebe9}
+.trade-kind-sell{color:#347055;background:#e9f2e8}
+.trade-note{display:block;margin-top:3px;overflow-wrap:anywhere;white-space:pre-wrap}
+.trade-actions{display:flex;justify-content:flex-end;gap:4px}
+.trade-actions button{min-height:36px;padding:3px 8px;font-size:.85rem}
 </style>
 <main><section id="session" class="card" aria-label="Google 帳戶">
 <div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
-<small id="sessionMessage" role="status"></small></section><div id="workspace" hidden><header><div><small>台股與 ETF 投資紀錄</small><h1 class="brush">股股有錢途</h1></div><button class="primary" id="newTx">＋ 記一筆</button></header>
+<small id="sessionMessage" role="status"></small></section><div id="workspace" hidden><header><div class="app-heading"><small>台股與 ETF 投資紀錄</small><h1 class="brush">股股有錢途</h1></div><button class="primary" id="newTx">＋ 記一筆</button></header>
 <nav aria-label="功能"></nav><div id="status" role="status" class="muted"></div><div id="page"></div></div></main>
 <dialog><form><h2 id="title"></h2><div id="fields"></div><div id="error" class="error" role="alert"></div><div class="row"><button type="button" id="close">取消</button><button class="primary">儲存</button></div></form></dialog>
 <script type="module">
@@ -56,18 +81,31 @@ function positions(trades){
   const rows=new Map();
   for(const tx of trades.slice().sort((a,b)=>a.date.localeCompare(b.date))){
     const id=tx.account+'|'+tx.code;
-    if(!rows.has(id))rows.set(id,{account:tx.account,code:tx.code,name:tx.name,shares:0,cost:0,basis:0,realized:0,div:0});
+    if(!rows.has(id))rows.set(id,{account:tx.account,code:tx.code,name:tx.name,shares:0,cost:0,tradeCost:0,hasOpening:false,lots:[],basis:0,realized:0,div:0});
     const p=rows.get(id);
     if(tx.name)p.name=tx.name;
     if(tx.type==='div'){p.div+=tx.amount;continue}
     if(tx.type==='sell'){
       if(tx.shares>p.shares)throw Error(tx.date+' 的 '+tx.code+' 賣出股數超過當時持股。');
       const cost=p.cost*tx.shares/p.shares;
+      const remainingFraction=(p.shares-tx.shares)/p.shares;
+      p.tradeCost*=remainingFraction;
       p.shares-=tx.shares;
+      if(!p.shares)p.hasOpening=false;
+      let remaining=tx.shares;
+      while(remaining>0){
+        const used=Math.min(remaining,p.lots[0]);
+        p.lots[0]-=used;
+        remaining-=used;
+        if(!p.lots[0])p.lots.shift();
+      }
       p.cost=p.shares?p.cost-cost:0;
       p.realized+=tx.amount-tx.fee-tx.tax-cost;
     }else{
       p.shares+=tx.shares;
+      p.lots.push(tx.shares);
+      if(tx.type==='opening')p.hasOpening=true;
+      else p.tradeCost+=tx.amount;
       p.cost+=tx.amount+tx.fee;
       p.basis+=tx.amount+tx.fee;
     }
@@ -75,7 +113,7 @@ function positions(trades){
   return [...rows.values()];
 }
 let state=blank(), cloud, session=null, revision=0, hydrated=false, busy=false;
-let tab='總覽',month=today().slice(0,7),filter='',handler,stopSync;
+let tab='總覽',month=today().slice(0,6),filter='',handler,stopSync;
 const publicKey='stock-journal-public-market-v2';
 let market={names:{'0050':'元大台灣50','0056':'元大高股息'},quotes:{}};
 try{
@@ -215,7 +253,7 @@ function monthControls(){
 function moveMonth(delta){
   const [y,m]=month.split('/').map(Number);
   const d=new Date(Date.UTC(y+1911,m-1+delta,1));
-  month=roc((d.getUTCFullYear()-1911)+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/01').slice(0,7);
+  month=roc((d.getUTCFullYear()-1911)+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/01').slice(0,6);
   render();
 }
 function planDate(p){
@@ -227,29 +265,64 @@ const quote=code=>{
   const manual=state.quotes[code], official=market.quotes[code];
   return manual&&(!official||manual.date>=official.date)?manual:official;
 };
-function metrics(rows){
-  const t={value:0,realized:0,unrealized:0,div:0,basis:0,cost:0};
-  let missing=false;
-  for(const p of rows){
-    const q=quote(p.code);
-    if(p.shares&&!q)missing=true;
-    const value=(q?.price??0)*p.shares;
-    t.value+=value;t.unrealized+=value-p.cost;t.cost+=p.cost;
-    t.realized+=p.realized;t.div+=p.div;t.basis+=p.basis;
+function brokerEstimate(p,q){
+  if(!p.shares)return {value:0,fee:0,tax:0};
+  const broker=account(p.account);
+  if(!q||!broker)return null;
+  const taxPerThousand=/^[1-9][0-9]{3}$/.test(p.code)?3:
+    /^00[0-9]{2,4}A?$/.test(p.code)?1:null;
+  const priceInCents=Math.round(q.price*100);
+  const result={value:0,fee:0,tax:taxPerThousand===null?null:0};
+  // The broker report estimates each remaining purchase lot separately.
+  // Preserve the account setting and interpret the imported 台企 decimal fraction for estimates only.
+  const baseRate=broker.name==='台企'&&broker.rate===0.0005?0.05:broker.rate;
+  for(const shares of p.lots){
+    const value=Math.floor(priceInCents*shares/100);
+    const mode=shares%1000===0?'lot':'odd';
+    const rate=broker[mode+'Rate']??baseRate;
+    result.value+=value;
+    result.fee+=Math.max(broker[mode],Math.floor(value*rate/100+1e-9));
+    if(taxPerThousand!==null)result.tax+=Math.floor(value*taxPerThousand/1000);
   }
-  if(missing){t.value=null;t.unrealized=null}
-  t.total=missing?null:t.realized+t.unrealized+t.div;
+  return result;
+}
+function metrics(rows){
+  const t={value:0,realized:0,unrealized:0,div:0,basis:0,cost:0,fee:0,tax:0};
+  let missingQuote=false, missingTax=false;
+  for(const p of rows){
+    const e=brokerEstimate(p,quote(p.code));
+    if(!e)missingQuote=true;
+    else{
+      t.value+=e.value;
+      t.fee+=e.fee;
+      if(e.tax===null)missingTax=true;
+      else{
+        t.tax+=e.tax;
+        t.unrealized+=e.value-e.fee-e.tax-p.cost;
+      }
+    }
+    t.cost+=p.cost;t.realized+=p.realized;t.div+=p.div;t.basis+=p.basis;
+  }
+  if(missingQuote){t.value=null;t.fee=null}
+  if(missingQuote||missingTax){t.tax=null;t.unrealized=null}
+  t.total=t.unrealized===null?null:t.realized+t.unrealized+t.div;
   t.rate=t.total===null||!t.basis?null:t.total/t.basis*100;
   return t;
 }
 const amountCell=(label,value)=>'<div><small>'+label+'</small><div>'+value+'</div></div>';
+const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
 function holdingCard(p,closed){
   const q=quote(p.code), s=metrics([p]), id=p.account+'|'+p.code;
   return '<article><div class="row"><span class="stock">'+esc(p.code+' '+(p.name||securityName(p.code)))+
     ' <span>'+esc(account(p.account)?.name)+'</span></span>'+btn('明細','detail',id)+'</div><div class="grid">'+
-    amountCell('股數／平均成本',fmt(p.shares)+' 股／'+fmt(p.shares?p.cost/p.shares:null,4))+
-    amountCell('含息損益／報酬率',colored(s.total)+' ／ '+(s.rate===null?'—':fmt(s.rate,2)+'%'))+
-    amountCell('市值',cash(s.value))+amountCell('收盤價',q?cash(q.price)+' · '+esc(q.date):'尚無報價')+'</div>'+
+    amountCell('持有股數',fmt(p.shares)+' 股')+
+    amountCell('成交均價',p.shares&&!p.hasOpening?twoDecimals.format(p.tradeCost/p.shares):'—')+
+    amountCell('投資成本（含買入手續費）',cash(s.cost))+
+    amountCell('收盤價',q?cash(q.price)+' · '+esc(q.date):'尚無報價')+
+    amountCell('市值',cash(s.value))+
+    amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
+    amountCell('預估損益',colored(s.unrealized))+
+    amountCell('預估報酬率',s.unrealized===null||!s.cost?'—':twoDecimals.format(s.unrealized/s.cost*100)+'%')+'</div>'+
     '<div class="row">'+btn('手動股價','quote',p.code)+
     (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
     btn('刪除股票','removeStock',id)+'</div></article>';
@@ -258,16 +331,17 @@ function overview(){
   const rows=positions(state.trades), t=metrics(rows);
   const divs=state.trades.filter(x=>x.type==='div'&&x.date.startsWith(month));
   const dividends=divs.reduce((a,x)=>a+x.amount,0);
-  return '<section class="card"><h2 class="brush">'+(month===today().slice(0,7)?'本月':'所選月份')+'實收股息</h2>'+
+  return '<section class="card"><h2 class="brush">'+(month===today().slice(0,6)?'本月':'所選月份')+'實收股息</h2>'+
     monthControls()+'<div class="big">'+cash(dividends)+'</div><progress aria-label="月股息目標" value="'+dividends+'" max="'+state.goal+'"></progress>'+
     '<small>月目標 '+cash(state.goal)+' · '+(dividends>=state.goal?'已達成':'還差 '+cash(state.goal-dividends))+'</small>'+
     divs.map(d=>'<div class="row"><span>'+esc(d.date)+' · '+esc(d.code+' '+d.name)+'</span><span>'+cash(d.amount)+'</span></div>').join('')+
     '</section><section class="card"><h2 class="brush blue">整體投資損益</h2><div class="grid">'+
     amountCell('含息總損益',colored(t.total))+amountCell('含息報酬率',t.rate===null?'—':fmt(t.rate,2)+'%')+
-    amountCell('已實現損益',colored(t.realized))+amountCell('未實現損益',colored(t.unrealized))+
+    amountCell('已實現損益',colored(t.realized))+amountCell('預估未實現損益',colored(t.unrealized))+
     amountCell('累計實收股息',cash(t.div))+amountCell('目前市值',cash(t.value))+'</div>'+
-    '<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）</small>'+
-    (t.value===null?'<p class="muted">有持股缺少行情，估值與含息報酬率待補齊股價。</p>':'')+
+    '<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）。預估未實現損益＝市值 − 投資成本 − 預估賣出手續費 − 預估證交稅。</small>'+
+    (t.value===null?'<p class="muted">有持股缺少行情，待補齊股價後顯示總估值。</p>':
+        t.unrealized===null?'<p class="muted">部分標的的證交稅率尚未支援，暫不顯示合計預估損益。</p>':'')+
     '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+btn('更新股價','refresh')+'</div>'+
     (rows.some(p=>!state.closed.includes(p.account+'|'+p.code))?
       rows.filter(p=>!state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,false)).join(''):
@@ -280,10 +354,18 @@ function history(){
   const filterControls='<div class="row">'+select('tradeMode','篩選交易',[['','全部交易'],['rec','定期定額'],['odd','單筆零股'],['lot','單筆整張'],['div','現金股息'],['opening','期初持股']],tradeMode)+(filter?btn('顯示所有股票','clear'):'')+'</div>';
   const items=list.filter(t=>!tradeMode||(tradeMode==='div'||tradeMode==='opening'?t.type===tradeMode:['buy','sell'].includes(t.type)&&t.mode===tradeMode));
   return '<section class="card"><h2 class="brush blue">'+(filter?esc(filter.split('|')[1])+' 明細':'交易紀錄')+'</h2>'+filterControls+
-    (items.length?items.map(t=>'<article><div class="row"><strong>'+esc(t.code+' '+t.name)+'</strong><small>'+esc(t.date)+'</small></div>'+
-    '<div>'+labels[t.type]+(['buy','sell'].includes(t.type)?' · '+labels[t.mode]:'')+' · '+esc(account(t.account)?.name)+'</div>'+
-    '<div>'+cash(t.amount)+(t.shares?' · '+fmt(t.shares)+' 股':'')+(t.fee?' · 手續費 '+cash(t.fee):'')+(t.tax?' · 證交稅 '+cash(t.tax):'')+'</div>'+
-    (t.note?'<small>'+esc(t.note)+'</small>':'')+'<div class="row">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div></article>').join(''):'<p class="muted">這裡還沒有交易。</p>')+'</section>';
+    (items.length?'<div id="tradeList" class="trade-list" tabindex="0" role="region" aria-label="交易明細清單">'+items.map(t=>{
+      const name=t.name||securityName(t.code);
+      const note=String(t.note??'').trim();
+      const trade=t.type==='buy'||t.type==='sell';
+      return '<article class="trade-card"><div class="trade-heading"><strong>'+esc([t.code,name].filter(Boolean).join(' '))+
+        '</strong><small><time>'+esc(t.date)+'</time></small></div><div class="trade-meta">'+
+        '<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>'+
+        '<span>'+cash(t.amount)+'</span>'+(t.shares?'<span>'+fmt(t.shares)+' 股</span>':'')+
+        (trade?'<small><span>手續費 '+cash(t.fee)+'</span></small>':'')+'</div>'+
+        (note?'<small class="trade-note">'+esc(note)+'</small>':'')+
+        '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div></article>';
+    }).join('')+'</div>':'<p class="muted">這裡還沒有交易。</p>')+'</section>';
 }
 function plans(){
   return '<section class="card"><div class="row"><h2 class="brush">定期定額</h2>'+btn('＋ 新增計畫','newPlan')+'</div>'+monthControls()+
@@ -301,15 +383,24 @@ function plans(){
 function settings(){
   return '<section class="card"><div class="row"><h2 class="brush">券商帳戶</h2>'+btn('＋ 新增帳戶','newAccount')+'</div>'+
     state.accounts.map(a=>'<article><div class="row"><strong>'+esc(a.name)+'</strong>'+btn('編輯','editAccount',a.id)+'</div>'+
-      '<div>帳戶費率 '+fmt(a.rate,6)+'%</div><small>'+
-      ['rec','odd','lot'].map(m=>labels[m]+' '+(a[m+'Rate']===undefined?'':fmt(a[m+'Rate'],6)+'%／')+'最低 '+cash(a[m])).join(' · ')+'</small></article>').join('')+
+      '<div>帳戶費率 '+fmt(a.rate,6)+'%</div><div class="broker-fees">'+
+      ['rec','odd','lot'].map(m=>'<small class="broker-fee"><span>'+labels[m]+'</span>'+
+        (a[m+'Rate']===undefined?'':'<span class="broker-fee-rate">'+fmt(a[m+'Rate'],6)+'%</span>')+
+        '<span class="broker-fee-min">最低 '+cash(a[m])+'</span></small>').join('')+
+      '</div></article>').join('')+
     '<div class="row">'+btn('月股息目標 '+cash(state.goal),'goal')+btn('匯出備份','backup')+btn('匯入備份','restore')+'</div>'+
     '<p class="muted">資料同步到目前登入的 Google 帳號。也可以匯入舊版手帳的 JSON 備份。</p></section>';
 }
 let tradeMode='';
+let previousTradeView='';
 function render(){
+  const tradeView=JSON.stringify([session?.uid,tab,filter,tradeMode]);
+  const scrollTop=tradeView===previousTradeView?$('#tradeList')?.scrollTop??0:0;
+  previousTradeView=tradeView;
   $('nav').innerHTML=['總覽','交易','定期定額','設定'].map(x=>btn(x,'tab',x,'aria-current="'+(tab===x)+'"')).join('');
   $('#page').innerHTML=tab==='總覽'?overview():tab==='交易'?history():tab==='定期定額'?plans():settings();
+  const tradeList=$('#tradeList');
+  if(tradeList)tradeList.scrollTop=scrollTop;
   const mode=$('[name=tradeMode]');
   if(mode)mode.onchange=()=>{tradeMode=mode.value;render()};
 }
@@ -486,12 +577,12 @@ function subscribe(user){
     if(token!==epoch||record.revision<revision)return;
     state={...blank(),...record.data};revision=record.revision;
     if(!hydrated){
-      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,7);
+      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,6);
       $('#workspace').hidden=false;
       if(!state.accounts.length)editAccount('',true);
       refresh();
     }
-    sessionMessage.textContent='已連結 Google 帳戶';
+    sessionMessage.textContent='';
     render();
   },error=>{
     if(token===epoch)sessionMessage.textContent='無法讀取雲端資料。請檢查 Firestore 和權限設定。 '+(error.code??'');
