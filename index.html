@@ -324,11 +324,15 @@ function holdingCard(p,closed){
     amountCell('持有股數',fmt(p.shares)+' 股')+
     amountCell('成交均價',p.shares&&!p.hasOpening?twoDecimals.format(p.tradeCost/p.shares):'—')+
     amountCell('投資成本（含買入手續費）',cash(s.cost))+
-    amountCell('收盤價',q?cash(q.price)+' · '+esc(q.date):'尚無報價')+
-    amountCell('市值',cash(s.value))+
-    amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
-    amountCell('預估損益',colored(s.unrealized))+
-    amountCell('預估報酬率',s.unrealized===null||!s.cost?'—':twoDecimals.format(s.unrealized/s.cost*100)+'%')+'</div>'+
+    amountCell('累積實收股息',cash(s.div))+
+    (p.shares?amountCell('含息成本（投資成本減股息）',cash(s.cost-s.div))+
+      amountCell('每股含息成本','NT$ '+twoDecimals.format((s.cost-s.div)/p.shares)):'')+
+    (p.shares&&q?amountCell(state.quotes[p.code]===q?'手動股價':'收盤價',cash(q.price)+' · '+esc(q.date))+
+      amountCell('市值',cash(s.value)):'')+
+    (p.shares&&q&&s.unrealized!==null?
+      amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
+      amountCell('預估損益',colored(s.unrealized))+
+      amountCell('預估報酬率',s.cost?twoDecimals.format(s.unrealized/s.cost*100)+'%':'—'):'')+'</div>'+
     '<div class="row holding-actions">'+btn('手動股價','quote',p.code)+
     (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
     btn('刪除股票','removeStock',id)+'</div></article>';
@@ -342,11 +346,14 @@ function overview(){
     '<small>月目標 '+cash(state.goal)+' · '+(dividends>=state.goal?'已達成':'還差 '+cash(state.goal-dividends))+'</small>'+
     divs.map(d=>'<div class="row"><span>'+esc(d.date)+' · '+esc(d.code+' '+d.name)+'</span><span>'+cash(d.amount)+'</span></div>').join('')+
     '</section><section class="card"><h2 class="brush blue">整體投資損益</h2><div class="grid">'+
-    amountCell('含息總損益',colored(t.total))+amountCell('含息報酬率',t.rate===null?'—':fmt(t.rate,2)+'%')+
-    amountCell('已實現損益',colored(t.realized))+amountCell('預估未實現損益',colored(t.unrealized))+
-    amountCell('累計實收股息',cash(t.div))+amountCell('目前市值',cash(t.value))+'</div>'+
-    '<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）。預估未實現損益＝市值 − 投資成本 − 預估賣出手續費 − 預估證交稅。</small>'+
-    (t.value===null?'<p class="muted">有持股缺少行情，待補齊股價後顯示總估值。</p>':
+    (t.total===null?'':amountCell('含息總損益',colored(t.total))+
+      amountCell('含息報酬率',t.rate===null?'—':fmt(t.rate,2)+'%'))+
+    amountCell('已實現損益',colored(t.realized))+
+    (t.unrealized===null?'':amountCell('預估未實現損益',colored(t.unrealized)))+
+    amountCell('累計實收股息',cash(t.div))+
+    (t.value===null?'':amountCell('目前市值',cash(t.value)))+'</div>'+
+    (t.total===null?'':'<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）。預估未實現損益＝市值 − 投資成本 − 預估賣出手續費 − 預估證交稅。</small>')+
+    (t.value===null?'<p class="muted">有持股缺少行情，補齊股價後會顯示市值與預估損益。</p>':
         t.unrealized===null?'<p class="muted">部分標的的證交稅率尚未支援，暫不顯示合計預估損益。</p>':'')+
     '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+btn('更新股價','refresh')+'</div>'+
     (rows.some(p=>!state.closed.includes(p.account+'|'+p.code))?
@@ -460,7 +467,10 @@ async function refresh(){
     try{localStorage.setItem(publicKey,JSON.stringify(market))}catch{}
     if(hydrated)render();
     if($('dialog').open)$('form').elements.code?.dispatchEvent(new Event('market-ready'));
-    status(found.size?'已更新 '+fmt(found.size)+' 檔收盤行情。':'未取得最新行情，沿用已下載的資料。');
+    const held=positions(state.trades).filter(p=>p.shares);
+    const hasPriorQuotes=held.some(p=>quote(p.code));
+    status(found.size?'已更新 '+fmt(found.size)+' 檔收盤行情。':hasPriorQuotes?
+      '未取得最新行情，沿用已儲存的股價。':'未取得行情，可在持股卡片輸入手動股價。');
   }catch(err){status(err.message)}
   finally{fetching=false}
 }
