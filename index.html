@@ -33,6 +33,12 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .trade-note{display:block;margin-top:3px;overflow-wrap:anywhere;white-space:pre-wrap}
 .trade-actions{display:flex;justify-content:flex-end;gap:4px}
 .trade-actions button{min-height:36px;padding:3px 8px;font-size:.85rem}
+.holding-card{position:relative}
+.holding-open::after{content:"";position:absolute;inset:0;cursor:pointer;border-radius:inherit}
+.holding-open:focus-visible::after{outline:2px solid var(--coffee)}
+.holding-actions{position:relative;z-index:1;pointer-events:none}
+.holding-actions button{pointer-events:auto}
+.detail-header{margin-bottom:8px}
 </style>
 <main><section id="session" class="card" aria-label="Google 帳戶">
 <div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
@@ -313,8 +319,8 @@ const amountCell=(label,value)=>'<div><small>'+label+'</small><div>'+value+'</di
 const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
 function holdingCard(p,closed){
   const q=quote(p.code), s=metrics([p]), id=p.account+'|'+p.code;
-  return '<article><div class="row"><span class="stock">'+esc(p.code+' '+(p.name||securityName(p.code)))+
-    ' <span>'+esc(account(p.account)?.name)+'</span></span>'+btn('明細','detail',id)+'</div><div class="grid">'+
+  return '<article class="holding-card"><div class="row"><span class="stock">'+esc(p.code+' '+(p.name||securityName(p.code)))+
+    ' <span>'+esc(account(p.account)?.name)+'</span></span>'+btn('明細','detail',id,'class="holding-open" aria-label="查看 '+esc(p.code+' '+(p.name||securityName(p.code)))+' 明細"')+'</div><div class="grid">'+
     amountCell('持有股數',fmt(p.shares)+' 股')+
     amountCell('成交均價',p.shares&&!p.hasOpening?twoDecimals.format(p.tradeCost/p.shares):'—')+
     amountCell('投資成本（含買入手續費）',cash(s.cost))+
@@ -323,7 +329,7 @@ function holdingCard(p,closed){
     amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
     amountCell('預估損益',colored(s.unrealized))+
     amountCell('預估報酬率',s.unrealized===null||!s.cost?'—':twoDecimals.format(s.unrealized/s.cost*100)+'%')+'</div>'+
-    '<div class="row">'+btn('手動股價','quote',p.code)+
+    '<div class="row holding-actions">'+btn('手動股價','quote',p.code)+
     (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
     btn('刪除股票','removeStock',id)+'</div></article>';
 }
@@ -353,7 +359,8 @@ function history(){
   const list=state.trades.filter(t=>!filter||filter===t.account+'|'+t.code).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
   const filterControls='<div class="row">'+select('tradeMode','篩選交易',[['','全部交易'],['rec','定期定額'],['odd','單筆零股'],['lot','單筆整張'],['div','現金股息'],['opening','期初持股']],tradeMode)+(filter?btn('顯示所有股票','clear'):'')+'</div>';
   const items=list.filter(t=>!tradeMode||(tradeMode==='div'||tradeMode==='opening'?t.type===tradeMode:['buy','sell'].includes(t.type)&&t.mode===tradeMode));
-  return '<section class="card"><h2 class="brush blue">'+(filter?esc(filter.split('|')[1])+' 明細':'交易紀錄')+'</h2>'+filterControls+
+  const heading='<h2 class="brush blue">'+(filter?esc(filter.split('|')[1])+' 明細':'交易紀錄')+'</h2>';
+  return '<section class="card">'+(filter?'<div class="row detail-header">'+heading+btn('‹ 返回總覽','backOverview')+'</div>':heading)+filterControls+
     (items.length?'<div id="tradeList" class="trade-list" tabindex="0" role="region" aria-label="交易明細清單">'+items.map(t=>{
       const name=t.name||securityName(t.code);
       const note=String(t.note??'').trim();
@@ -508,6 +515,29 @@ function restore(){
   };
   chooser.click();
 }
+let overviewScroll=0;
+const detailStateKey='guguHoldingDetail';
+function showHoldingDetail(id){
+  overviewScroll=window.scrollY;
+  const navigation=window.history;
+  const destination={...navigation.state,[detailStateKey]:id};
+  if(navigation.state?.[detailStateKey])navigation.replaceState(destination,'');
+  else navigation.pushState(destination,'');
+  tab='交易';filter=id;tradeMode='';render();
+  window.scrollTo(0,0);
+}
+function returnToOverview(){
+  tab='總覽';filter='';tradeMode='';render();
+  requestAnimationFrame(()=>window.scrollTo(0,overviewScroll));
+}
+window.addEventListener('popstate',event=>{
+  if(!hydrated)return;
+  const id=event.state?.[detailStateKey];
+  if(id&&state.trades.some(t=>t.account+'|'+t.code===id)){
+    tab='交易';filter=id;tradeMode='';render();
+    window.scrollTo(0,0);
+  }else returnToOverview();
+});
 $('#newTx').onclick=()=>editTx();
 document.querySelector('main').addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
@@ -517,7 +547,11 @@ document.querySelector('main').addEventListener('click',async event=>{
     switch(action){
       case 'tab':tab=id;filter='';status('');render();break;
       case 'month':moveMonth(Number(id));break;
-      case 'detail':tab='交易';filter=id;tradeMode='';render();break;
+      case 'detail':showHoldingDetail(id);break;
+      case 'backOverview':
+        if(window.history.state?.[detailStateKey])window.history.back();
+        else returnToOverview();
+        break;
       case 'clear':filter='';render();break;
       case 'newAccount':editAccount();break;
       case 'editAccount':editAccount(id);break;
@@ -566,7 +600,7 @@ function subscribe(user){
   const token=++epoch;
   stopSync?.();
   $('dialog').close();
-  session=user;hydrated=false;revision=0;state=blank();
+  session=user;hydrated=false;revision=0;state=blank();overviewScroll=0;
   $('#workspace').hidden=true;$('#page').replaceChildren();
   authButton.hidden=false;
   authButton.textContent=user?'登出':'使用 Google 登入';
