@@ -1,8 +1,8 @@
-// 複製 Firebase 專案設定中「網頁應用程式」的 firebaseConfig 欄位。
-// 這是前端 Web 設定。請勿放入服務帳戶金鑰或管理員憑證。
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: "",
+  apiKey: "AIzaSyCHUHHd57q6r1fNSO9tBWL2fBPF0yM6SV4",
+  authDomain: "gugu-stock-journal.firebaseapp.com",
+  projectId: "gugu-stock-journal",
+  storageBucket: "gugu-stock-journal.firebasestorage.app",
+  messagingSenderId: "318959573774",
+  appId: "1:318959573774:web:888de5e77822b7d150955f"
 };
