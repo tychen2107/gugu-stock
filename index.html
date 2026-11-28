@@ -218,14 +218,35 @@ function securityName(code){
 }
 function wireSecurityFields(){
   const {code,name}=$('form').elements;
-  let generated='';
+  let generated='', lookupTimer;
+  const currentCode=()=>code.value.trim().toUpperCase();
   function update(){
-    const found=securityName(code.value.trim().toUpperCase());
+    const found=securityName(currentCode());
     if(name.value===''||name.value===generated){name.value=found;generated=found}
   }
-  code.addEventListener('input',()=>{name.value='';generated='';update()});
+  function lookup(){
+    clearTimeout(lookupTimer);
+    const symbol=currentCode();
+    if(!/^[0-9]{4,6}[A-Z]{0,2}$/.test(symbol)||securityName(symbol))return;
+    lookupTimer=setTimeout(async()=>{
+      if(!code.isConnected||!$('dialog').open||currentCode()!==symbol)return;
+      try{
+        const url=new URL('/quotes',activeQuoteWorker());
+        url.searchParams.set('codes',symbol);
+        const response=await fetch(url,{signal:AbortSignal.timeout(7000)});
+        if(!response.ok)return;
+        const data=await response.json();
+        const found=data.quotes?.find(q=>q.code===symbol)?.name;
+        if(typeof found!=='string'||!found.trim())return;
+        market.names[symbol]=found.trim();
+        if(code.isConnected&&$('dialog').open&&currentCode()===symbol)update();
+      }catch{}
+    },350);
+  }
+  code.addEventListener('input',()=>{name.value='';generated='';update();lookup()});
   code.addEventListener('market-ready',update);
   update();
+  lookup();
 }
 function amountFromTradePrice(price,shares){
   const cents=Math.round(price*100);
