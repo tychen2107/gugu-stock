@@ -39,6 +39,10 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .holding-actions{position:relative;z-index:1;pointer-events:none}
 .holding-actions button{pointer-events:auto}
 .detail-header{margin-bottom:8px}
+.dividend-review{padding:12px 15px;margin:10px 0;background:var(--cream);border:1px solid var(--line);border-radius:18px}
+.dividend-review summary{cursor:pointer;line-height:2}
+.dividend-review summary small{margin-left:10px}
+.dividend-review .dividend-tools{justify-content:flex-end;margin:5px 0 8px}
 </style>
 <main><section id="session" class="card" aria-label="Google 帳戶">
 <div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
@@ -54,7 +58,8 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+Math.random().toString(36).slice(2);
 const fmt=(v,d=0)=>v==null?'—':v.toLocaleString('zh-TW',{maximumFractionDigits:d});
-const cash=v=>v==null?'—':'NT$ '+fmt(v,2);
+const cash=v=>v==null?'—':'NT$ '+fmt(v);
+const unitPrice=v=>'NT$ '+fmt(v,2);
 const colored=v=>'<span class="'+(v>0?'up':v<0?'down':'')+'">'+(v>0?'+':'')+cash(v)+'</span>';
 function roc(value){
   const match=String(value).trim().match(/^(\d{1,3})[/-]?(\d{2})[/-]?(\d{2})$/);
@@ -333,7 +338,7 @@ function holdingCard(p,closed){
     amountCell('累積實收股息',cash(s.div))+
     (p.shares?amountCell('含息成本（投資成本減股息）',cash(s.cost-s.div))+
       amountCell('每股含息成本','NT$ '+twoDecimals.format((s.cost-s.div)/p.shares)):'')+
-    (p.shares&&q?amountCell('最新成交價',cash(q.price)+' · '+esc(q.date+' '+q.time))+
+    (p.shares&&q?amountCell('最新成交價',unitPrice(q.price)+' · '+esc(q.date+' '+q.time))+
       amountCell('市值',cash(s.value)):'')+
     (p.shares&&q&&s.unrealized!==null?
       amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
@@ -343,13 +348,14 @@ function holdingCard(p,closed){
     (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
     btn('刪除股票','removeStock',id)+'</div></article>';
 }
-let dividendEvents=[], dividendStatus='', dividendFetching=false;
+let dividendEvents=[], dividendStatus='', dividendFetching=false, dividendExpanded=true, dividendCheckedAt=0;
 function announcementDate(value){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('配息公告日期格式有誤。');
   return roc((Number(value.slice(0,4))-1911)+value.slice(4).replaceAll('-',''));
 }
 async function refreshDividends(){
   if(dividendFetching)return;
+  dividendCheckedAt=Date.now();
   dividendFetching=true;dividendStatus='更新配息公告中…';render();
   try{
     const response=await fetch(defaultQuoteWorker+'/dividends',{signal:AbortSignal.timeout(15000)});
@@ -368,7 +374,7 @@ async function refreshDividends(){
   finally{dividendFetching=false;if(hydrated)render()}
 }
 function dividendNet(shares, perShare, fee){
-  return Math.max(0,Math.round((shares*perShare-fee)*100)/100);
+  return Math.max(0,Math.round(shares*perShare-fee));
 }
 function pendingDividends(){
   const holdings=new Map(), posted=new Set();
@@ -400,14 +406,15 @@ function pendingDividends(){
 }
 function dividendReview(){
   const pending=pendingDividends();
-  return '<section class="card"><div class="row"><h2 class="brush blue">配息待確認</h2>'+
-    btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
+  if(!pending.length)return '';
+  return '<details id="dividendReview" class="card dividend-review" '+(dividendExpanded?'open':'')+'><summary>'+
+    '<strong class="brush blue">配息待確認</strong><small>'+fmt(pending.length)+' 筆</small></summary>'+
+    '<div class="row dividend-tools">'+btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
     (dividendStatus?'<p class="muted" role="status">'+esc(dividendStatus)+'</p>':'')+
-    (pending.length?pending.map(p=>'<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong>'+
+    pending.map(p=>'<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong>'+
       btn(p.payDate>today()?'查看預計入帳':'核對入帳','confirmDividend',p.key)+'</div>'+
       '<small>'+esc(account(p.account)?.name)+' · 除息 '+p.exDate+' · 發放 '+p.payDate+'</small>'+
-      '<div>'+fmt(p.shares)+' 股 · 每股 '+fmt(p.perShare,8)+' 元 · 預計 '+cash(dividendNet(p.shares,p.perShare,p.fee))+'</div></article>').join(''):
-      '<p class="muted">這個月沒有待確認的配息。</p>')+'</section>';
+      '<div>'+fmt(p.shares)+' 股 · 每股 '+fmt(p.perShare,8)+' 元 · 預計 '+cash(dividendNet(p.shares,p.perShare,p.fee))+'</div></article>').join('')+'</details>';
 }
 function reviewDividend(key){
   const p=pendingDividends().find(item=>item.key===key);
@@ -415,8 +422,8 @@ function reviewDividend(key){
   modal('核對配息 · '+p.code,'<p>除息 '+p.exDate+' · 公告發放 '+p.payDate+
     '<br>每股 '+fmt(p.perShare,8)+' 元</p><div class="grid">'+
     input('shares','這次領息股數',p.shares,'number','required min="1" step="1"')+
-    input('transferFee','這次匯費（元）',p.fee,'number','required min="0" step=".01"')+
-    input('net','實際入帳金額',dividendNet(p.shares,p.perShare,p.fee),'number','required min=".01" step=".01"')+
+    input('transferFee','這次匯費（元）',Math.round(p.fee),'number','required min="0" step="1"')+
+    input('net','實際入帳金額',dividendNet(p.shares,p.perShare,Math.round(p.fee)),'number','required min="1" step="1"')+
     input('date','實際入帳日（民國年）',p.payDate)+'</div>'+
     input('note','備註（選填）','','text',''),data=>{
       const date=roc(data.date);
@@ -492,7 +499,7 @@ function plans(){
       const shares=q?estimate(p,account(p.account),q.price):null;
       return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
         '<div>計畫扣款 '+date+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>'+
-        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+cash(q.price)+'）')+'</p>'+
+        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+unitPrice(q.price)+'）')+'</p>'+
         '<div class="row">'+btn('修改計畫','editPlan',p.id)+(existing?btn('查看成交','editTx',existing.id):
         p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+'</div></article>';
     }).join(''):'<p class="muted">設定扣款日和每月預算。</p>')+'</section>';
@@ -506,7 +513,9 @@ function settings(){
         '<span class="broker-fee-min">最低 '+cash(a[m])+'</span></small>').join('')+
       '</div></article>').join('')+
     '<div class="row">'+btn('月股息目標 '+cash(state.goal),'goal')+btn('匯出備份','backup')+btn('匯入備份','restore')+'</div>'+
-    '<div class="row">'+btn('行情來源設定','quoteWorker')+btn('配息匯費 '+cash(state.dividendFee??10),'dividendFee')+'</div>'+
+    '<div class="row">'+btn('行情來源設定','quoteWorker')+btn('配息匯費 '+cash(state.dividendFee??10),'dividendFee')+
+      btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
+    (dividendStatus?'<p class="muted" role="status">'+esc(dividendStatus)+'</p>':'')+
     '<p class="muted">資料同步到目前登入的 Google 帳號。也可以匯入舊版手帳的 JSON 備份。</p></section>';
 }
 let tradeMode='';
@@ -519,6 +528,8 @@ function render(){
   $('#page').innerHTML=tab==='總覽'?overview():tab==='交易'?history():tab==='定期定額'?plans():settings();
   const tradeList=$('#tradeList');
   if(tradeList)tradeList.scrollTop=scrollTop;
+  const dividendPanel=$('#dividendReview');
+  if(dividendPanel)dividendPanel.ontoggle=()=>{dividendExpanded=dividendPanel.open};
   const mode=$('[name=tradeMode]');
   if(mode)mode.onchange=()=>{tradeMode=mode.value;render()};
 }
@@ -704,7 +715,7 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'refresh':refresh();break;
       case 'dividendRefresh':refreshDividends();break;
       case 'confirmDividend':reviewDividend(id);break;
-      case 'dividendFee':modal('預設配息匯費',input('fee','每筆匯費（元）',state.dividendFee??10,'number','required min="0" step=".01"'),
+      case 'dividendFee':modal('預設配息匯費',input('fee','每筆匯費（元）',Math.round(state.dividendFee??10),'number','required min="0" step="1"'),
         d=>save({...state,dividendFee:Number(d.fee)}));break;
       case 'goal':modal('月股息目標',input('goal','目標金額（元）',state.goal,'number','required min="1" step="1"'),
         d=>save({...state,goal:Number(d.goal)}));break;
@@ -712,6 +723,9 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'restore':restore();break;
     }
   }catch(err){status(err.message)}
+});
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&hydrated&&Date.now()-dividendCheckedAt>=300000)refreshDividends();
 });
 const authButton=$('#authButton');
 const sessionMessage=$('#sessionMessage');
