@@ -227,6 +227,11 @@ function wireSecurityFields(){
   code.addEventListener('market-ready',update);
   update();
 }
+function amountFromTradePrice(price,shares){
+  const cents=Math.round(price*100);
+  const gross=cents*shares;
+  return cents>0&&shares>0&&Number.isSafeInteger(gross)?Math.floor(gross/100):null;
+}
 function editTx(id='',draft={}){
   if(!state.accounts.length){editAccount('',true);return}
   const original=state.trades.find(t=>t.id===id);
@@ -241,9 +246,10 @@ function editTx(id='',draft={}){
     select('mode','成交方式',['rec','odd','lot'].map(m=>[m,labels[m]]),tx.mode??'odd')+
     num('shares','實際股數',tx.shares??'','required min="1" step="1"')+
     num('lots','張數（1 張＝1,000 股）',initialLots,'required min="1" step="1" inputmode="numeric"')+
+    num('tradePrice','每股成交價（選填）',tx.tradePrice??'','min=".01" step=".01" inputmode="decimal"')+
     num('amount','成交金額',tx.amount??'','required min=".01" step=".01"')+
     num('fee','券商手續費',original?.fee??'')+num('tax','證交稅',tx.tax??0)+'</div>'+
-    '<small id="feeHint"></small><button type="button" id="recalculateFee" hidden>重新帶入手續費</button>'+input('note','備註（選填）',tx.note??'','text',''),
+    '<small id="feeHint"></small><div id="buyCost"><small></small></div><button type="button" id="recalculateFee" hidden>重新帶入手續費</button>'+input('note','備註（選填）',tx.note??'','text',''),
     data=>{
       const date=roc(data.date);
       if(date>today())throw Error('成交或入帳日不可晚於今天。');
@@ -252,6 +258,7 @@ function editTx(id='',draft={}){
       const trade={id:id||uid(),type:data.type,account:data.account,code:codeOf(data.code),name:data.name.trim()||securityName(codeOf(data.code)),date,
         mode:data.mode,shares,amount:Number(data.amount),fee:Number(data.fee||0),tax:Number(data.tax||0),
         note:data.note.trim(),planKey:tx.planKey,dividendKey:tx.dividendKey};
+      if(data.tradePrice)trade.tradePrice=Number(data.tradePrice);
       if(trade.type==='div'){
         trade.shares=0;trade.fee=0;
         if(tx.dividendKey&&trade.account===tx.account&&trade.code===tx.code){
@@ -272,7 +279,7 @@ function editTx(id='',draft={}){
   function sync(){
     const type=f.type.value, stocks=type!=='div', trade=['buy','sell'].includes(type);
     const lots=trade&&f.mode.value==='lot'&&!legacyLot;
-    for(const [name,show] of Object.entries({mode:trade,shares:stocks&&!lots,lots,fee:trade,tax:type==='sell'})){
+    for(const [name,show] of Object.entries({mode:trade,shares:stocks&&!lots,lots,tradePrice:trade,fee:trade,tax:type==='sell'})){
       f[name].disabled=!show;f[name].closest('label').hidden=!show;
     }
     f.amount.closest('label').firstChild.textContent=type==='div'?'實際入帳金額':type==='opening'?'持有總成本（含費用）':'成交金額（未含費稅）';
@@ -288,10 +295,23 @@ function editTx(id='',draft={}){
     $('#feeHint').textContent=broker?
       '費率 '+fmt(feeRate(broker,mode),6)+'% · 最低 '+cash(broker[mode])+
       (canEstimate?' · 試算 '+cash(fee(broker,mode,amount)):' · 輸入成交金額後自動帶入'):'';
+    const cost=$('#buyCost');
+    cost.hidden=type!=='buy'||!canEstimate;
+    cost.firstElementChild.textContent=cost.hidden?'':'含手續費成本 '+cash(amount+Number(f.fee.value||0));
+  }
+  function recalculateAmount(){
+    sync();
+    if(f.tradePrice.disabled)return;
+    const shares=f.lots.disabled?Number(f.shares.value):Number(f.lots.value)*1000;
+    if(f.tradePrice.value||!f.tradePrice.validity.valid){
+      f.amount.value=amountFromTradePrice(Number(f.tradePrice.value),shares)??'';
+      sync();
+    }
   }
   f.fee.oninput=()=>{custom=true;sync()};
   $('#recalculateFee').onclick=()=>{custom=false;sync()};
-  for(const n of ['amount','type','mode','account'])f[n].oninput=sync;
+  for(const n of ['amount','account'])f[n].oninput=sync;
+  for(const n of ['tradePrice','shares','lots','mode','type'])f[n].oninput=recalculateAmount;
   sync();
   wireSecurityFields();
 }
