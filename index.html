@@ -307,10 +307,25 @@ function moveMonth(delta){
   month=roc((d.getUTCFullYear()-1911)+'/'+String(d.getUTCMonth()+1).padStart(2,'0')+'/01').slice(0,6);
   render();
 }
+// Published regular market schedules, excluding rows that mark open trading days.
+const marketClosures={
+  '115':new Set('01/01 02/12 02/13 02/15 02/16 02/17 02/18 02/19 02/20 02/27 02/28 04/03 04/04 04/05 04/06 05/01 06/19 09/25 09/28 10/09 10/10 10/25 10/26 12/25'.split(' ')),
+  '116':new Set('01/01 02/02 02/03 02/04 02/05 02/06 02/07 02/08 02/09 02/10 02/28 03/01 04/04 04/05 04/06 04/30 05/01 06/09 09/15 09/28 10/10 10/11 10/25 12/24 12/25 12/31'.split(' ')),
+};
 function planDate(p){
   const [y,m]=month.split('/').map(Number);
   const last=new Date(Date.UTC(y+1911,m,0)).getUTCDate();
-  return month+'/'+String(Math.min(p.day,last)).padStart(2,'0');
+  const original=month+'/'+String(Math.min(p.day,last)).padStart(2,'0');
+  const day=new Date(Date.UTC(y+1911,m-1,Math.min(p.day,last)));
+  let calendarKnown=true;
+  while(true){
+    const year=String(day.getUTCFullYear()-1911).padStart(3,'0');
+    const date=day.toISOString().slice(5,10).replace('-','/');
+    const closures=marketClosures[year];
+    calendarKnown&&=Boolean(closures);
+    if(day.getUTCDay()%6!==0&&!closures?.has(date))return {original,date:year+'/'+date,calendarKnown};
+    day.setUTCDate(day.getUTCDate()+1);
+  }
 }
 const defaultQuoteWorker='https://gugu-stock-quotes.tychen2107.workers.dev';
 const activeQuoteWorker=()=>state.quoteWorker||defaultQuoteWorker;
@@ -527,15 +542,16 @@ function history(){
 function plans(){
   return '<section class="card"><div class="row"><h2 class="brush">定期定額</h2>'+btn('＋ 新增計畫','newPlan')+'</div>'+monthControls()+
     (state.plans.length?state.plans.map(p=>{
-      const q=quote(p.code), date=planDate(p), planKey=p.id+'|'+month;
+      const q=quote(p.code), {original,date,calendarKnown}=planDate(p), planKey=p.id+'|'+month;
       const existing=state.trades.find(t=>t.planKey===planKey);
-      const covered=planCovers(p,date);
+      const covered=planCovers(p,original);
       const expired=planExpired(p);
       const shares=covered&&p.active==='yes'&&!existing&&q?estimate(p,account(p.account),q.price):null;
       return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
         '<small class="plan-term">'+(p.start&&p.end?'計畫期限 '+esc(p.start)+' ～ '+esc(p.end):'尚未設定期限')+
         (expired?' <strong class="plan-alert">已到期</strong>':'')+'</small>'+
-        (covered?'<div>計畫扣款 '+date+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>':'')+
+        (covered?'<div>'+(original!==date?'原訂 '+original+' → 預計 '+date:'預計扣款 '+date)+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>':'')+
+        (covered&&!calendarKnown?'<small class="muted">此年度暫按週末順延，請核對券商日期。</small>':'')+
         '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':!covered?'本月無扣款計畫':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+unitPrice(q.price)+'）')+'</p>'+
         '<div class="row">'+btn('修改計畫','editPlan',p.id)+(existing?btn('查看成交','editTx',existing.id):
         covered&&p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+'</div></article>';
@@ -735,8 +751,8 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'confirmPlan':{
         const p=state.plans.find(x=>x.id===id);
         if(!p)break;
-        const planKey=id+'|'+month, date=planDate(p);
-        if(state.trades.some(t=>t.planKey===planKey)||!planCovers(p,date)||date>today()||p.active!=='yes')break;
+        const planKey=id+'|'+month, {original,date}=planDate(p);
+        if(state.trades.some(t=>t.planKey===planKey)||!planCovers(p,original)||date>today()||p.active!=='yes')break;
         editTx('',{account:p.account,code:p.code,name:p.name,date,mode:'rec',planKey,note:'預計扣款 '+cash(p.budget)});break;
       }
       case 'archive':{
