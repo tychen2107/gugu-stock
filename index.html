@@ -315,14 +315,37 @@ function editTx(id='',draft={}){
   sync();
   wireSecurityFields();
 }
-function defaultPlanEnd(start){
-  const [y,m,d]=start.split('/').map(Number);
-  const nextYear=y+1912;
-  const end=new Date(Date.UTC(nextYear,m-1,d-1));
-  return roc((end.getUTCFullYear()-1911)+'/'+String(end.getUTCMonth()+1).padStart(2,'0')+'/'+String(end.getUTCDate()).padStart(2,'0'));
+function shiftPlanMonth(period,offset){
+  const [y,m]=period.split('/').map(Number);
+  const d=new Date(Date.UTC(y+1911,m-1+offset,1));
+  return String(d.getUTCFullYear()-1911).padStart(3,'0')+'/'+String(d.getUTCMonth()+1).padStart(2,'0');
+}
+function firstPlanMonth(p){
+  const period=p.start.slice(0,6);
+  return planDate(p,period).original<p.start?shiftPlanMonth(period,1):period;
+}
+function lastPlanMonth(p){
+  const period=p.end.slice(0,6);
+  return planDate(p,period).original>p.end?shiftPlanMonth(period,-1):period;
+}
+function planCounts(p,day=today()){
+  if(!p.start||!p.end)return null;
+  const first=firstPlanMonth(p), last=lastPlanMonth(p);
+  const monthIndex=period=>Number(period.slice(0,3))*12+Number(period.slice(4,6));
+  const total=Math.max(0,monthIndex(last)-monthIndex(first)+1);
+  const posted=new Set(state.trades.filter(t=>t.planKey?.startsWith(p.id+'|')).map(t=>t.planKey));
+  let remaining=0;
+  // Include the previous month in case its scheduled date rolled across a month boundary.
+  const previous=shiftPlanMonth(day.slice(0,6),-1);
+  for(let period=first>previous?first:previous;period<=last;period=shiftPlanMonth(period,1)){
+    if(planDate(p,period).date>=day&&!posted.has(p.id+'|'+period))remaining++;
+  }
+  return {total,remaining,lastDate:total?planDate(p,last).date:null};
 }
 function planExpired(p,day=today()){
-  return Boolean(p.end&&day>p.end);
+  if(!p.end)return false;
+  const lastDate=p.start?planCounts(p,day)?.lastDate:null;
+  return day>(lastDate??p.end);
 }
 function planCovers(p,date){
   return (!p.start||date>=p.start)&&(!p.end||date<=p.end);
@@ -335,23 +358,21 @@ function editPlan(id=''){
     '<div class="grid">'+input('code','股票代號',p.code??'')+input('name','股票名稱（選填）',p.name??'','text','')+
     input('day','每月預計扣款日',p.day??15,'number','required min="1" max="31" step="1"')+
     input('budget','每月預算（元）',p.budget??3000,'number','required min="1" step="1"')+
-    input('start','開始日（民國）',start)+input('end','到期日（民國）',p.end??defaultPlanEnd(start))+'</div>'+
-    '<small class="muted">請依券商設定填寫起訖日，到期後可修改期限。</small>'+
+    input('start','開始日（民國）',start)+input('periods','總扣款期數',Math.max(1,planCounts(p)?.total??12),'number','required min="1" step="1"')+'</div>'+
+    '<small class="muted">每個月扣款一次算一期，從開始日起第一個符合的扣款日計算。</small>'+
     select('include','預算是否包含手續費',[['yes','含手續費'],['no','手續費另計']],p.include)+
     select('active','計畫狀態',[['yes','進行中'],['no','暫停']],p.active),
     data=>{
-      const start=roc(data.start), end=roc(data.end);
-      if(end<start)throw Error('到期日不能早於開始日。');
-      const plan={...data,start,end,code:codeOf(data.code),name:data.name.trim()||securityName(codeOf(data.code)),id:id||uid(),budget:Number(data.budget),day:Number(data.day)};
+      const {periods:periodInput,...settings}=data;
+      const start=roc(data.start), day=Number(data.day), periods=Number(periodInput);
+      if(!Number.isSafeInteger(periods)||periods<1||periods>11988)throw Error('請輸入有效的扣款期數。');
+      const schedule={start,day};
+      const last=shiftPlanMonth(firstPlanMonth(schedule),periods-1);
+      if(last.length!==6)throw Error('最後一期超出可用日期範圍。');
+      const end=planDate(schedule,last).original;
+      const plan={...settings,start,end,code:codeOf(data.code),name:data.name.trim()||securityName(codeOf(data.code)),id:id||uid(),budget:Number(data.budget),day:Number(data.day)};
       return save({...state,plans:id?state.plans.map(x=>x.id===id?plan:x):[...state.plans,plan]});
     });
-  const fields=$('form').elements;
-  let endEdited=Boolean(p.end);
-  fields.end.oninput=()=>{endEdited=true};
-  fields.start.onchange=()=>{
-    if(endEdited)return;
-    try{fields.end.value=defaultPlanEnd(roc(fields.start.value))}catch{}
-  };
   wireSecurityFields();
 }
 function monthControls(){
@@ -368,10 +389,10 @@ const marketClosures={
   '115':new Set('01/01 02/12 02/13 02/15 02/16 02/17 02/18 02/19 02/20 02/27 02/28 04/03 04/04 04/05 04/06 05/01 06/19 09/25 09/28 10/09 10/10 10/25 10/26 12/25'.split(' ')),
   '116':new Set('01/01 02/02 02/03 02/04 02/05 02/06 02/07 02/08 02/09 02/10 02/28 03/01 04/04 04/05 04/06 04/30 05/01 06/09 09/15 09/28 10/10 10/11 10/25 12/24 12/25 12/31'.split(' ')),
 };
-function planDate(p){
-  const [y,m]=month.split('/').map(Number);
+function planDate(p,period=month){
+  const [y,m]=period.split('/').map(Number);
   const last=new Date(Date.UTC(y+1911,m,0)).getUTCDate();
-  const original=month+'/'+String(Math.min(p.day,last)).padStart(2,'0');
+  const original=period+'/'+String(Math.min(p.day,last)).padStart(2,'0');
   const day=new Date(Date.UTC(y+1911,m-1,Math.min(p.day,last)));
   let calendarKnown=true;
   while(true){
@@ -600,10 +621,11 @@ function plans(){
       const q=quote(p.code), {original,date,calendarKnown}=planDate(p), planKey=p.id+'|'+month;
       const existing=state.trades.find(t=>t.planKey===planKey);
       const covered=planCovers(p,original);
-      const expired=planExpired(p);
+      const counts=planCounts(p);
+      const expired=p.end&&today()>(counts?.lastDate??p.end);
       const shares=covered&&p.active==='yes'&&!existing&&q?estimate(p,account(p.account),q.price):null;
       return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
-        '<small class="plan-term">'+(p.start&&p.end?'計畫期限 '+esc(p.start)+' ～ '+esc(p.end):'尚未設定期限')+
+        '<small class="plan-term">'+(counts?'共 '+fmt(counts.total)+' 期 · 剩 '+fmt(counts.remaining)+' 次'+(counts.lastDate?' · 末期預計 '+counts.lastDate:''):'尚未設定期數')+
         (expired?' <strong class="plan-alert">已到期</strong>':'')+'</small>'+
         (covered?'<div>'+(original!==date?'原訂 '+original+' → 預計 '+date:'預計扣款 '+date)+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>':'')+
         (covered&&!calendarKnown?'<small class="muted">此年度暫按週末順延，請核對券商日期。</small>':'')+
