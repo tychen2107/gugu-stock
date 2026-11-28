@@ -615,24 +615,33 @@ function history(){
         '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div></article>';
     }).join('')+'</div>':'<p class="muted">這裡還沒有交易。</p>')+'</section>';
 }
+let endedPlansExpanded=false;
+function planCard(p,counts,expired){
+  const q=quote(p.code), {original,date,calendarKnown}=planDate(p), planKey=p.id+'|'+month;
+  const existing=state.trades.find(t=>t.planKey===planKey);
+  const covered=planCovers(p,original);
+  const shares=covered&&p.active==='yes'&&!existing&&q?estimate(p,account(p.account),q.price):null;
+  return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
+    '<small class="plan-term">'+(counts?'共 '+fmt(counts.total)+' 期 · 剩 '+fmt(counts.remaining)+' 次'+(counts.lastDate?' · 末期預計 '+counts.lastDate:''):'尚未設定期數')+
+    (expired?' <strong class="plan-alert">已到期</strong>':'')+'</small>'+
+    (covered?'<div>'+(original!==date?'原訂 '+original+' → 預計 '+date:'預計扣款 '+date)+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>':'')+
+    (covered&&!calendarKnown?'<small class="muted">此年度暫按週末順延，請核對券商日期。</small>':'')+
+    '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':!covered?'本月無扣款計畫':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+unitPrice(q.price)+'）')+'</p>'+
+    '<div class="row">'+btn('修改計畫','editPlan',p.id)+(existing?btn('查看成交','editTx',existing.id):
+    covered&&p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+btn('刪除計畫','deletePlan',p.id)+'</div></article>';
+}
 function plans(){
+  const current=[], ended=[], day=today();
+  for(const p of state.plans){
+    const counts=planCounts(p,day);
+    const expired=Boolean(p.end&&day>(counts?.lastDate??p.end));
+    (expired?ended:current).push(planCard(p,counts,expired));
+  }
   return '<section class="card"><div class="row"><h2 class="brush">定期定額</h2>'+btn('＋ 新增計畫','newPlan')+'</div>'+monthControls()+
-    (state.plans.length?state.plans.map(p=>{
-      const q=quote(p.code), {original,date,calendarKnown}=planDate(p), planKey=p.id+'|'+month;
-      const existing=state.trades.find(t=>t.planKey===planKey);
-      const covered=planCovers(p,original);
-      const counts=planCounts(p);
-      const expired=p.end&&today()>(counts?.lastDate??p.end);
-      const shares=covered&&p.active==='yes'&&!existing&&q?estimate(p,account(p.account),q.price):null;
-      return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
-        '<small class="plan-term">'+(counts?'共 '+fmt(counts.total)+' 期 · 剩 '+fmt(counts.remaining)+' 次'+(counts.lastDate?' · 末期預計 '+counts.lastDate:''):'尚未設定期數')+
-        (expired?' <strong class="plan-alert">已到期</strong>':'')+'</small>'+
-        (covered?'<div>'+(original!==date?'原訂 '+original+' → 預計 '+date:'預計扣款 '+date)+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>':'')+
-        (covered&&!calendarKnown?'<small class="muted">此年度暫按週末順延，請核對券商日期。</small>':'')+
-        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':!covered?'本月無扣款計畫':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+unitPrice(q.price)+'）')+'</p>'+
-        '<div class="row">'+btn('修改計畫','editPlan',p.id)+(existing?btn('查看成交','editTx',existing.id):
-        covered&&p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+'</div></article>';
-    }).join(''):'<p class="muted">設定扣款日和每月預算。</p>')+'</section>';
+    (current.length?current.join(''):'<p class="muted">目前沒有進行中的計畫。</p>')+
+    (ended.length?'<details id="endedPlans" class="dividend-review" '+(endedPlansExpanded?'open':'')+
+      '><summary><strong>已結束</strong><small>'+fmt(ended.length)+' 筆</small></summary>'+ended.join('')+'</details>':'')+
+    '</section>';
 }
 function settings(){
   return '<section class="card"><div class="row"><h2 class="brush">券商帳戶</h2>'+btn('＋ 新增帳戶','newAccount')+'</div>'+
@@ -658,6 +667,8 @@ function render(){
   $('#page').innerHTML=tab==='總覽'?overview():tab==='交易'?history():tab==='定期定額'?plans():settings();
   const tradeList=$('#tradeList');
   if(tradeList)tradeList.scrollTop=scrollTop;
+  const endedPanel=$('#endedPlans');
+  if(endedPanel)endedPanel.ontoggle=()=>{endedPlansExpanded=endedPanel.open};
   const dividendPanel=$('#dividendReview');
   if(dividendPanel)dividendPanel.ontoggle=()=>{dividendExpanded=dividendPanel.open};
   const mode=$('[name=tradeMode]');
@@ -817,6 +828,13 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'editAccount':editAccount(id);break;
       case 'newPlan':editPlan();break;
       case 'editPlan':editPlan(id);break;
+      case 'deletePlan':{
+        const p=state.plans.find(x=>x.id===id);
+        if(p&&confirm('刪除 '+p.code+' '+p.name+' 的定期定額計畫？已入帳的交易會保留。')){
+          await save({...state,plans:state.plans.filter(x=>x.id!==id)});
+        }
+        break;
+      }
       case 'editTx':editTx(id);break;
       case 'deleteTx':{
         if(!confirm('確定刪除這筆交易？'))break;
