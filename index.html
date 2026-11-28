@@ -43,6 +43,15 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .dividend-review summary{cursor:pointer;line-height:2}
 .dividend-review summary small{margin-left:10px}
 .dividend-review .dividend-tools{justify-content:flex-end;margin:5px 0 8px}
+.holding-primary,.holding-reference{display:grid;gap:10px 8px;text-align:left}
+.holding-primary{grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0;padding:10px 8px;border-radius:12px;background:#f5ede3}
+.holding-primary small,.holding-reference small{display:block}
+.holding-primary small{font-size:.77rem}
+.holding-primary small+div{font-size:clamp(1.05rem,4.7vw,1.5rem);font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.holding-reference{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 8px 9px;color:var(--muted);font-size:.88rem}
+.holding-reference small+div{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.plan-term{display:block;margin-top:3px}
+.plan-alert{color:#a2333c}
 </style>
 <main><section id="session" class="card" aria-label="Google 帳戶">
 <div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
@@ -250,19 +259,43 @@ function editTx(id='',draft={}){
   sync();
   wireSecurityFields();
 }
+function defaultPlanEnd(start){
+  const [y,m,d]=start.split('/').map(Number);
+  const nextYear=y+1912;
+  const end=new Date(Date.UTC(nextYear,m-1,d-1));
+  return roc((end.getUTCFullYear()-1911)+'/'+String(end.getUTCMonth()+1).padStart(2,'0')+'/'+String(end.getUTCDate()).padStart(2,'0'));
+}
+function planExpired(p,day=today()){
+  return Boolean(p.end&&day>p.end);
+}
+function planCovers(p,date){
+  return (!p.start||date>=p.start)&&(!p.end||date<=p.end);
+}
 function editPlan(id=''){
   if(!state.accounts.length){editAccount('',true);return}
   const p=state.plans.find(x=>x.id===id)??{};
+  const start=p.start??today();
   modal('定期定額計畫',select('account','券商帳戶',accounts(),p.account)+
     '<div class="grid">'+input('code','股票代號',p.code??'')+input('name','股票名稱（選填）',p.name??'','text','')+
     input('day','每月預計扣款日',p.day??15,'number','required min="1" max="31" step="1"')+
-    input('budget','每月預算（元）',p.budget??3000,'number','required min="1" step="1"')+'</div>'+
+    input('budget','每月預算（元）',p.budget??3000,'number','required min="1" step="1"')+
+    input('start','開始日（民國）',start)+input('end','到期日（民國）',p.end??defaultPlanEnd(start))+'</div>'+
+    '<small class="muted">請依券商設定填寫起訖日，到期後可修改期限。</small>'+
     select('include','預算是否包含手續費',[['yes','含手續費'],['no','手續費另計']],p.include)+
     select('active','計畫狀態',[['yes','進行中'],['no','暫停']],p.active),
     data=>{
-      const plan={...data,code:codeOf(data.code),name:data.name.trim()||securityName(codeOf(data.code)),id:id||uid(),budget:Number(data.budget),day:Number(data.day)};
+      const start=roc(data.start), end=roc(data.end);
+      if(end<start)throw Error('到期日不能早於開始日。');
+      const plan={...data,start,end,code:codeOf(data.code),name:data.name.trim()||securityName(codeOf(data.code)),id:id||uid(),budget:Number(data.budget),day:Number(data.day)};
       return save({...state,plans:id?state.plans.map(x=>x.id===id?plan:x):[...state.plans,plan]});
     });
+  const fields=$('form').elements;
+  let endEdited=Boolean(p.end);
+  fields.end.oninput=()=>{endEdited=true};
+  fields.start.onchange=()=>{
+    if(endEdited)return;
+    try{fields.end.value=defaultPlanEnd(roc(fields.start.value))}catch{}
+  };
   wireSecurityFields();
 }
 function monthControls(){
@@ -331,13 +364,13 @@ const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximum
 function holdingCard(p,closed){
   const q=quote(p.code), s=metrics([p]), id=p.account+'|'+p.code;
   return '<article class="holding-card"><div class="row"><span class="stock">'+esc(p.code+' '+(p.name||securityName(p.code)))+
-    ' <span>'+esc(account(p.account)?.name)+'</span></span>'+btn('明細','detail',id,'class="holding-open" aria-label="查看 '+esc(p.code+' '+(p.name||securityName(p.code)))+' 明細"')+'</div><div class="grid">'+
+    ' <span>'+esc(account(p.account)?.name)+'</span></span>'+btn('明細','detail',id,'class="holding-open" aria-label="查看 '+esc(p.code+' '+(p.name||securityName(p.code)))+' 明細"')+ '</div><div class="holding-primary">'+
     amountCell('持有股數',fmt(p.shares)+' 股')+
     amountCell('成交均價',p.shares&&!p.hasOpening?twoDecimals.format(p.tradeCost/p.shares):'—')+
-    amountCell('投資成本（含買入手續費）',cash(s.cost))+
+    amountCell('每股含息成本',p.shares?twoDecimals.format((s.cost-s.div)/p.shares):'—')+'</div><div class="holding-reference">'+
+    amountCell('投資成本（含手續費）',cash(s.cost))+
     amountCell('累積實收股息',cash(s.div))+
-    (p.shares?amountCell('含息成本（投資成本減股息）',cash(s.cost-s.div))+
-      amountCell('每股含息成本','NT$ '+twoDecimals.format((s.cost-s.div)/p.shares)):'')+
+    (p.shares?amountCell('含息總成本',cash(s.cost-s.div)):'')+
     (p.shares&&q?amountCell('最新成交價',unitPrice(q.price)+' · '+esc(q.date+' '+q.time))+
       amountCell('市值',cash(s.value)):'')+
     (p.shares&&q&&s.unrealized!==null?
@@ -496,12 +529,16 @@ function plans(){
     (state.plans.length?state.plans.map(p=>{
       const q=quote(p.code), date=planDate(p), planKey=p.id+'|'+month;
       const existing=state.trades.find(t=>t.planKey===planKey);
-      const shares=q?estimate(p,account(p.account),q.price):null;
+      const covered=planCovers(p,date);
+      const expired=planExpired(p);
+      const shares=covered&&p.active==='yes'&&!existing&&q?estimate(p,account(p.account),q.price):null;
       return '<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong><small>'+esc(account(p.account)?.name)+'</small></div>'+
-        '<div>計畫扣款 '+date+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>'+
-        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+unitPrice(q.price)+'）')+'</p>'+
+        '<small class="plan-term">'+(p.start&&p.end?'計畫期限 '+esc(p.start)+' ～ '+esc(p.end):'尚未設定期限')+
+        (expired?' <strong class="plan-alert">已到期</strong>':'')+'</small>'+
+        (covered?'<div>計畫扣款 '+date+' · '+cash(p.budget)+(p.include==='yes'?'（含費）':'（費用另計）')+'</div>':'')+
+        '<p class="muted">'+(existing?'已入帳 · '+fmt(existing.shares)+' 股':!covered?'本月無扣款計畫':p.active==='no'?'已暫停':shares===null?'待確認':'待確認 · 預估 '+fmt(shares)+' 股（'+esc(q.date)+' 股價 '+unitPrice(q.price)+'）')+'</p>'+
         '<div class="row">'+btn('修改計畫','editPlan',p.id)+(existing?btn('查看成交','editTx',existing.id):
-        p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+'</div></article>';
+        covered&&p.active==='yes'&&date<=today()?btn('記錄成交','confirmPlan',p.id):'')+'</div></article>';
     }).join(''):'<p class="muted">設定扣款日和每月預算。</p>')+'</section>';
 }
 function settings(){
@@ -553,7 +590,7 @@ let fetching=false;
 async function refresh(){
   if(fetching)return;
   const endpoint=activeQuoteWorker();
-  const codes=[...new Set([...positions(state.trades).filter(p=>p.shares),...state.plans.filter(p=>p.active==='yes')].map(x=>x.code))].sort();
+  const codes=[...new Set([...positions(state.trades).filter(p=>p.shares),...state.plans.filter(p=>p.active==='yes'&&!planExpired(p))].map(x=>x.code))].sort();
   if(!codes.length)return;
   fetching=true;status('更新最新成交價中…');
   let count=0;
@@ -616,6 +653,9 @@ function validBackup(data){
     if(!ids.has(p.account)||!Number.isInteger(p.day)||p.day<1||p.day>31||!goodNumber(p.budget,1)||
       !['yes','no'].includes(p.active)||!['yes','no'].includes(p.include))throw Error('備份的定期定額資料有誤。');
     p.code=codeOf(p.code);
+    if(p.start)p.start=roc(p.start);
+    if(p.end)p.end=roc(p.end);
+    if(p.start&&p.end&&p.end<p.start)throw Error('備份的定期定額期限有誤。');
   }
   for(const [code,q] of Object.entries(data.quotes)){
     if(code!==codeOf(code)||!goodNumber(q.price,.01))throw Error('備份的行情資料有誤。');
@@ -693,8 +733,10 @@ document.querySelector('main').addEventListener('click',async event=>{
         await save({...state,trades,closed:state.closed.filter(key=>ended.has(key))});break;
       }
       case 'confirmPlan':{
-        const p=state.plans.find(x=>x.id===id), planKey=id+'|'+month, date=planDate(p);
-        if(state.trades.some(t=>t.planKey===planKey)||date>today()||p.active!=='yes')break;
+        const p=state.plans.find(x=>x.id===id);
+        if(!p)break;
+        const planKey=id+'|'+month, date=planDate(p);
+        if(state.trades.some(t=>t.planKey===planKey)||!planCovers(p,date)||date>today()||p.active!=='yes')break;
         editTx('',{account:p.account,code:p.code,name:p.name,date,mode:'rec',planKey,note:'預計扣款 '+cash(p.budget)});break;
       }
       case 'archive':{
