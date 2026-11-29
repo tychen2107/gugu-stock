@@ -52,6 +52,10 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .holding-reference small+div{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .plan-term{display:block;margin-top:3px}
 .plan-alert{color:#a2333c}
+.dividend-heading{gap:4px 8px;margin-bottom:6px}
+.dividend-heading h2{margin:0}
+.dividend-period-actions{display:flex;gap:4px;margin-left:auto}
+.dividend-period-actions button{min-height:40px;padding:4px 6px;font-size:.8rem;white-space:nowrap}
 </style>
 <main><section id="session" class="card" aria-label="Google 帳戶">
 <div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
@@ -623,21 +627,22 @@ function dividendSummary(){
   const period=dividendYear||month;
   const divs=state.trades.filter(t=>t.type==='div'&&t.date.startsWith(period+'/'));
   const total=divs.reduce((sum,t)=>sum+t.amount,0);
-  const controls='<div class="row">'+btn('選擇月份','chooseDividendMonth')+btn('年度查詢','chooseDividendYear')+'</div>';
+  const controls='<div class="dividend-period-actions">'+btn('選擇月份','chooseDividendMonth')+btn('年度查詢','chooseDividendYear')+'</div>';
   if(dividendYear){
     const months=new Map();
     for(const t of divs){
       const m=t.date.slice(4,6);
       months.set(m,(months.get(m)??0)+t.amount);
     }
-    return '<section class="card"><h2 class="brush">民國 '+dividendYear+' 年實收股息</h2>'+controls+
+    return '<section class="card"><div class="row dividend-heading"><h2 class="brush">民國 '+dividendYear+' 年實收股息</h2>'+controls+'</div>'+ 
       '<div class="big">'+cash(total)+'</div>'+
       [...months].sort(([a],[b])=>a.localeCompare(b)).map(([m,amount])=>
         '<div class="row"><span>'+Number(m)+' 月</span><span>'+cash(amount)+'</span></div>').join('')+
       '</section>';
   }
-  return '<section class="card"><h2 class="brush">'+(month===today().slice(0,6)?'本月':'所選月份')+'實收股息</h2>'+
-    '<p>民國 '+month+'</p>'+controls+'<div class="big">'+cash(total)+'</div>'+
+  return '<section class="card"><div class="row dividend-heading"><h2 class="brush">'+
+    (month===today().slice(0,6)?'本月':'所選月份')+'實收股息</h2>'+controls+'</div>'+
+    monthControls()+'<div class="big">'+cash(total)+'</div>'+
     '<progress aria-label="月股息目標" value="'+total+'" max="'+state.goal+'"></progress>'+
     '<small>月目標 '+cash(state.goal)+' · '+(total>=state.goal?'已達成':'還差 '+cash(state.goal-total))+'</small>'+
     divs.map(d=>'<div class="row"><span>'+esc(d.date)+' · '+esc(d.code+' '+d.name)+'</span><span>'+cash(d.amount)+'</span></div>').join('')+
