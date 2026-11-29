@@ -94,7 +94,8 @@ function feeRate(account,mode){
   return account[mode+'Rate']??accountFeeRate(account);
 }
 function fee(account,mode,amount){
-  return Math.max(account[mode],Math.round(amount*feeRate(account,mode)/100));
+  const calculated=amount*feeRate(account,mode)/100;
+  return Math.max(account[mode],Math.floor(calculated+1e-9));
 }
 function estimate(plan,account,price){
   if(!(price>0))return null;
@@ -457,9 +458,8 @@ function brokerEstimate(p,q){
   for(const shares of p.lots){
     const value=Math.floor(priceInCents*shares/100);
     const mode=shares%1000===0?'lot':'odd';
-    const rate=feeRate(broker,mode);
     result.value+=value;
-    result.fee+=Math.max(broker[mode],Math.floor(value*rate/100+1e-9));
+    result.fee+=fee(broker,mode,value);
     if(taxPerThousand!==null)result.tax+=Math.floor(value*taxPerThousand/1000);
   }
   return result;
