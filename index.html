@@ -611,10 +611,18 @@ function reviewDividend(key){
 }
 let dividendYear='';
 function chooseDividendPeriod(annual){
-  const years=Number(dividendYear||month.slice(0,3));
+  const selected=dividendYear||month.slice(0,3);
+  const current=Number(today().slice(0,3));
+  const earliest=state.trades.reduce((first,t)=>t.type==='div'?Math.min(first,Number(t.date.slice(0,3))):first,current);
+  const start=Math.min(earliest,Number(selected));
+  const end=Math.max(current+1,Number(selected));
+  const years=Array.from({length:end-start+1},(_,index)=>{
+    const year=end-index;
+    return [String(year).padStart(3,'0'),year+' 年'];
+  });
   const months=Array.from({length:12},(_,index)=>String(index+1).padStart(2,'0'));
   modal(annual?'查詢年度股息':'選擇股息月份',
-    input('year','民國年',years,'number','required min="1" max="999" step="1"')+
+    select('year','民國年',years,selected)+
     (annual?'':select('month','月份',months.map(m=>[m,Number(m)+' 月']),month.slice(4,6))),
     data=>{
       const year=String(Number(data.year)).padStart(3,'0');
