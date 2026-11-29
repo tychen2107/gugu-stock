@@ -191,7 +191,7 @@ $('form').onsubmit=async e=>{
   if(submit.disabled)return;
   submit.disabled=true;
   $('#error').textContent='';
-  try{await handler(Object.fromEntries(new FormData(e.currentTarget)));$('dialog').close()}
+  try{if(await handler(Object.fromEntries(new FormData(e.currentTarget)))!==false)$('dialog').close()}
   catch(err){$('#error').textContent=err.message}
   finally{submit.disabled=false}
 };
@@ -253,6 +253,17 @@ function amountFromTradePrice(price,shares){
   const gross=cents*shares;
   return cents>0&&shares>0&&Number.isSafeInteger(gross)?Math.floor(gross/100):null;
 }
+function confirmSimilarTrade(trade,original){
+  if(!['buy','div'].includes(trade.type))return true;
+  const sameEntry=t=>t.account===trade.account&&t.code===trade.code&&t.date===trade.date&&t.type===trade.type;
+  if(original&&sameEntry(original))return true;
+  const matches=state.trades.filter(t=>t.id!==trade.id&&sameEntry(t));
+  if(!matches.length)return true;
+  const kind=trade.type==='buy'?'買進':'配息';
+  const preview=matches.slice(0,3).map(t=>(t.type==='buy'?fmt(t.shares)+' 股 · ':'')+cash(t.amount)).join('、');
+  return confirm(trade.date+' 的 '+trade.code+' '+trade.name+' 已有 '+matches.length+' 筆'+kind+'紀錄（'+preview+
+    (matches.length>3?' 等':'')+'）。\n按「確定」繼續儲存，或按「取消」回去核對。');
+}
 function editTx(id='',draft={}){
   if(!state.accounts.length){editAccount('',true);return}
   const original=state.trades.find(t=>t.id===id);
@@ -290,6 +301,7 @@ function editTx(id='',draft={}){
       if(trade.type==='opening')trade.fee=0;
       if(trade.type!=='sell')trade.tax=0;
       if(trade.type==='sell'&&trade.fee+trade.tax>trade.amount)throw Error('手續費與證交稅合計超過成交金額。');
+      if(!confirmSimilarTrade(trade,original))return false;
       const trades=id?state.trades.map(t=>t.id===id?trade:t):[...state.trades,trade];
       const rows=positions(trades);
       const opened=new Set(rows.filter(p=>p.shares>0).map(p=>p.account+'|'+p.code));
@@ -593,15 +605,47 @@ function reviewDividend(key){
     $('form button.primary').disabled=true;
   }
 }
+let dividendYear='';
+function chooseDividendPeriod(annual){
+  const years=Number(dividendYear||month.slice(0,3));
+  const months=Array.from({length:12},(_,index)=>String(index+1).padStart(2,'0'));
+  modal(annual?'查詢年度股息':'選擇股息月份',
+    input('year','民國年',years,'number','required min="1" max="999" step="1"')+
+    (annual?'':select('month','月份',months.map(m=>[m,Number(m)+' 月']),month.slice(4,6))),
+    data=>{
+      const year=String(Number(data.year)).padStart(3,'0');
+      if(annual)dividendYear=year;
+      else {month=year+'/'+data.month;dividendYear=''}
+      render();
+    });
+}
+function dividendSummary(){
+  const period=dividendYear||month;
+  const divs=state.trades.filter(t=>t.type==='div'&&t.date.startsWith(period+'/'));
+  const total=divs.reduce((sum,t)=>sum+t.amount,0);
+  const controls='<div class="row">'+btn('選擇月份','chooseDividendMonth')+btn('年度查詢','chooseDividendYear')+'</div>';
+  if(dividendYear){
+    const months=new Map();
+    for(const t of divs){
+      const m=t.date.slice(4,6);
+      months.set(m,(months.get(m)??0)+t.amount);
+    }
+    return '<section class="card"><h2 class="brush">民國 '+dividendYear+' 年實收股息</h2>'+controls+
+      '<div class="big">'+cash(total)+'</div>'+
+      [...months].sort(([a],[b])=>a.localeCompare(b)).map(([m,amount])=>
+        '<div class="row"><span>'+Number(m)+' 月</span><span>'+cash(amount)+'</span></div>').join('')+
+      '</section>';
+  }
+  return '<section class="card"><h2 class="brush">'+(month===today().slice(0,6)?'本月':'所選月份')+'實收股息</h2>'+
+    '<p>民國 '+month+'</p>'+controls+'<div class="big">'+cash(total)+'</div>'+
+    '<progress aria-label="月股息目標" value="'+total+'" max="'+state.goal+'"></progress>'+
+    '<small>月目標 '+cash(state.goal)+' · '+(total>=state.goal?'已達成':'還差 '+cash(state.goal-total))+'</small>'+
+    divs.map(d=>'<div class="row"><span>'+esc(d.date)+' · '+esc(d.code+' '+d.name)+'</span><span>'+cash(d.amount)+'</span></div>').join('')+
+    '</section>'+dividendReview();
+}
 function overview(){
   const rows=positions(state.trades), t=metrics(rows);
-  const divs=state.trades.filter(x=>x.type==='div'&&x.date.startsWith(month));
-  const dividends=divs.reduce((a,x)=>a+x.amount,0);
-  return '<section class="card"><h2 class="brush">'+(month===today().slice(0,6)?'本月':'所選月份')+'實收股息</h2>'+
-    monthControls()+'<div class="big">'+cash(dividends)+'</div><progress aria-label="月股息目標" value="'+dividends+'" max="'+state.goal+'"></progress>'+
-    '<small>月目標 '+cash(state.goal)+' · '+(dividends>=state.goal?'已達成':'還差 '+cash(state.goal-dividends))+'</small>'+
-    divs.map(d=>'<div class="row"><span>'+esc(d.date)+' · '+esc(d.code+' '+d.name)+'</span><span>'+cash(d.amount)+'</span></div>').join('')+
-    '</section>'+dividendReview()+'<section class="card"><h2 class="brush blue">整體投資損益</h2><div class="grid">'+
+  return dividendSummary()+'<section class="card"><h2 class="brush blue">整體投資損益</h2><div class="grid">'+
     (t.total===null?'':amountCell('含息總損益',colored(t.total))+
       amountCell('含息報酬率',t.rate===null?'—':fmt(t.rate,2)+'%'))+
     amountCell('已實現損益',colored(t.realized))+
@@ -887,6 +931,8 @@ document.querySelector('main').addEventListener('click',async event=>{
       }
       case 'quoteWorker':editQuoteWorker();break;
       case 'refresh':refresh();break;
+      case 'chooseDividendMonth':chooseDividendPeriod(false);break;
+      case 'chooseDividendYear':chooseDividendPeriod(true);break;
       case 'dividendRefresh':refreshDividends();break;
       case 'confirmDividend':reviewDividend(id);break;
       case 'dividendFee':modal('預設配息匯費',input('fee','每筆匯費（元）',Math.round(state.dividendFee??10),'number','required min="0" step="1"'),
@@ -919,7 +965,7 @@ function subscribe(user){
     if(token!==epoch||record.revision<revision)return;
     state={...blank(),...record.data};revision=record.revision;
     if(!hydrated){
-      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,6);
+      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';
       $('#workspace').hidden=false;
       if(!state.accounts.length)editAccount('',true);
       refresh();
