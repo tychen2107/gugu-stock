@@ -525,6 +525,7 @@ function holdingCard(p,closed){
     btn('刪除股票','removeStock',id)+'</div></article>';
 }
 // Verified 00937B distributions for November and December 2026.
+const dividendReferenceNames={'2330':'台積電','00937B':'群益ESG投等債20+'};
 const dividendFallbacks=[
   {code:'00937B',exDate:'2026-10-19',payDate:'2026-11-13',perShare:0.072},
   {code:'00937B',exDate:'2026-11-17',payDate:'2026-12-11',perShare:0.072}
@@ -665,6 +666,9 @@ function pendingDividends(){
   const pending=[];
   for(const event of dividendEvents){
     if(!event.payDate.startsWith(month))continue;
+    const name=[event.name,securityName(event.code),dividendReferenceNames[event.code]]
+      .map(value=>typeof value==='string'?value.trim():'')
+      .find(value=>value&&!/^(undefined|null)$/i.test(value))||'';
     for(const a of state.accounts){
       const holding=a.id+'|'+event.code;
       const trades=holdings.get(holding);
@@ -673,7 +677,7 @@ function pendingDividends(){
       const shares=trades.reduce((total,tx)=>tx.date<event.exDate?
         total+(tx.type==='sell'?-tx.shares:tx.shares):total,0);
       if(shares<=0)continue;
-      pending.push({...event,key,account:a.id,shares,fee:state.dividendFee??10});
+      pending.push({...event,name,key,account:a.id,shares,fee:state.dividendFee??10});
     }
   }
   return pending.sort((a,b)=>a.payDate.localeCompare(b.payDate)||a.code.localeCompare(b.code));
@@ -685,7 +689,7 @@ function dividendReview(){
     '<strong class="brush blue">配息待確認</strong><small>'+fmt(pending.length)+' 筆</small></summary>'+
     '<div class="row dividend-tools">'+btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
     (dividendStatus?'<p class="muted" role="status">'+esc(dividendStatus)+'</p>':'')+
-    pending.map(p=>'<article><div class="row"><strong>'+esc(p.code+' '+p.name)+'</strong>'+
+    pending.map(p=>'<article><div class="row"><strong>'+esc([p.code,p.name].filter(Boolean).join(' '))+'</strong>'+
       btn(p.payDate>today()?'查看預計入帳':'核對入帳','confirmDividend',p.key)+'</div>'+
       '<small>'+esc(account(p.account)?.name)+' · 除息 '+p.exDate+' · 發放 '+p.payDate+'</small>'+
       '<div>'+fmt(p.shares)+' 股 · 每股 '+fmt(p.perShare,8)+' 元 · 預計 '+cash(dividendNet(p.shares,p.perShare,p.fee))+'</div></article>').join('')+'</details>';
