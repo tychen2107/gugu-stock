@@ -56,6 +56,14 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .dividend-heading h2{margin:0}
 .dividend-period-actions{display:flex;gap:4px;margin-left:auto}
 .dividend-period-actions button{min-height:40px;padding:4px 6px;font-size:.8rem;white-space:nowrap}
+.holding-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;min-width:0;font-weight:700}
+.holding-code{padding:2px 7px;border-radius:7px;background:#dceaf1;color:#324d5e;font-variant-numeric:tabular-nums;white-space:nowrap}
+.holding-name{font-size:1.04rem;overflow-wrap:anywhere}
+.holding-title small{font-weight:400}
+.holding-search-bar{display:grid;grid-template-columns:auto minmax(3rem,1fr) auto;gap:6px;align-items:center;margin-bottom:10px}
+.holding-search-bar h2{margin:0;font-size:clamp(1rem,4.5vw,1.35rem);white-space:nowrap}
+.holding-search-bar input{box-sizing:border-box;width:100%;min-width:0;padding:5px 7px;font-size:.92rem}
+.holding-search-bar button{padding:5px 7px;white-space:nowrap;font-size:.86rem}
 </style>
 <main><section id="session" class="card" aria-label="Google 帳戶">
 <div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
@@ -496,8 +504,10 @@ const amountCell=(label,value)=>'<div><small>'+label+'</small><div>'+value+'</di
 const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
 function holdingCard(p,closed){
   const q=quote(p.code), s=metrics([p]), id=p.account+'|'+p.code;
-  return '<article class="holding-card"><div class="row"><span class="stock">'+esc(p.code+' '+(p.name||securityName(p.code)))+
-    ' <span>'+esc(account(p.account)?.name)+'</span></span>'+btn('明細','detail',id,'class="holding-open" aria-label="查看 '+esc(p.code+' '+(p.name||securityName(p.code)))+' 明細"')+ '</div><div class="holding-primary">'+
+  const name=p.name||securityName(p.code);
+  return '<article class="holding-card" data-stock-search="'+esc([p.code,name].join(' '))+'"><div class="row"><span class="holding-title">'+
+    '<span class="holding-code">'+esc(p.code)+'</span><span class="holding-name">'+esc(name)+'</span>'+
+    '<small>'+esc(account(p.account)?.name)+'</small></span>'+btn('明細','detail',id,'class="holding-open" aria-label="查看 '+esc(p.code+' '+(p.name||securityName(p.code)))+' 明細"')+ '</div><div class="holding-primary">'+
     amountCell('持有股數',fmt(p.shares)+' 股')+
     amountCell('成交均價',p.shares&&!p.hasOpening?twoDecimals.format(p.tradeCost/p.shares):'—')+
     amountCell('每股含息成本',p.shares?twoDecimals.format((s.cost-s.div)/p.shares):'—')+'</div><div class="holding-reference">'+
@@ -661,6 +671,14 @@ function dividendSummary(){
     divs.map(d=>'<div class="row"><span>'+esc(d.date)+' · '+esc(d.code+' '+d.name)+'</span><span>'+cash(d.amount)+'</span></div>').join('')+
     '</section>'+dividendReview();
 }
+let holdingQuery='';
+function filterHoldings(){
+  const cards=[...document.querySelectorAll('#activeHoldings [data-stock-search]')];
+  const query=holdingQuery.trim().toUpperCase();
+  for(const card of cards)card.hidden=!card.dataset.stockSearch.toUpperCase().includes(query);
+  const empty=$('#noHoldingResults');
+  if(empty)empty.hidden=!query||!cards.length||cards.some(card=>!card.hidden);
+}
 function overview(){
   const rows=positions(state.trades), t=metrics(rows);
   return dividendSummary()+'<section class="card"><h2 class="brush blue">整體投資損益</h2><div class="grid">'+
@@ -673,10 +691,13 @@ function overview(){
     (t.value===null?'':amountCell('目前市值',cash(t.value)))+'</div>'+
     (t.total===null?'':'<small>含息報酬率＝含息總損益 ÷ 累計買入成本（含期初成本）。預估未實現損益＝市值 − 投資成本 − 預估賣出手續費 − 預估證交稅。</small>')+
     (t.value!==null&&t.unrealized===null?'<p class="muted">部分標的的證交稅率尚未支援，暫不顯示合計預估損益。</p>':'')+
-    '</section><section class="card"><div class="row"><h2 class="brush blue">持股總覽</h2>'+btn('更新股價','refresh')+'</div>'+
+    '</section><section class="card"><div class="holding-search-bar"><h2 class="brush blue">持股總覽</h2>'+
+    '<input id="holdingSearch" type="search" aria-label="搜尋股票代號或名稱" placeholder="搜尋股票" value="'+esc(holdingQuery)+'">'+
+    btn('更新股價','refresh')+'</div><div id="activeHoldings">'+
     (rows.some(p=>!state.closed.includes(p.account+'|'+p.code))?
       rows.filter(p=>!state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,false)).join(''):
-      '<p class="muted">新增買入紀錄，或輸入期初股數與總成本。</p>')+'</section>'+
+      '<p class="muted">新增買入紀錄，或輸入期初股數與總成本。</p>')+
+    '</div><p id="noHoldingResults" class="muted" role="status" hidden>找不到符合的持股。</p></section>'+
     (state.closed.length?'<section class="card"><h2 class="brush">已結束</h2>'+
       rows.filter(p=>state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,true)).join('')+'</section>':'');
 }
@@ -751,6 +772,11 @@ function render(){
   $('#page').innerHTML=tab==='總覽'?overview():tab==='交易'?history():tab==='定期定額'?plans():settings();
   const tradeList=$('#tradeList');
   if(tradeList)tradeList.scrollTop=scrollTop;
+  const search=$('#holdingSearch');
+  if(search){
+    search.oninput=()=>{holdingQuery=search.value;filterHoldings()};
+    filterHoldings();
+  }
   const endedPanel=$('#endedPlans');
   if(endedPanel)endedPanel.ontoggle=()=>{endedPlansExpanded=endedPanel.open};
   const dividendPanel=$('#dividendReview');
@@ -984,7 +1010,7 @@ function subscribe(user){
     if(token!==epoch||record.revision<revision)return;
     state={...blank(),...record.data};revision=record.revision;
     if(!hydrated){
-      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';
+      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';holdingQuery='';
       $('#workspace').hidden=false;
       if(!state.accounts.length)editAccount('',true);
       refresh();
