@@ -170,7 +170,7 @@ async function save(next){
   try{
     const record=await cloud.write(uid,revision,JSON.parse(JSON.stringify(next)));
     if(session?.uid===uid&&record.revision>=revision){
-      revision=record.revision;state=record.data;render();
+      revision=record.revision;state=record.data;render();refreshDividendsIfCodesChanged();
     }
   }finally{busy=false}
 }
@@ -524,30 +524,128 @@ function holdingCard(p,closed){
     (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
     btn('刪除股票','removeStock',id)+'</div></article>';
 }
+// Verified 00937B distributions for November and December 2026.
+const dividendFallbacks=[
+  {code:'00937B',exDate:'2026-10-19',payDate:'2026-11-13',perShare:0.072},
+  {code:'00937B',exDate:'2026-11-17',payDate:'2026-12-11',perShare:0.072}
+];
 let dividendEvents=[], dividendStatus='', dividendFetching=false, dividendExpanded=true, dividendCheckedAt=0;
 function announcementDate(value){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('配息公告日期格式有誤。');
   return roc((Number(value.slice(0,4))-1911)+value.slice(4).replaceAll('-',''));
 }
-async function refreshDividends(){
+function mergeDividendAnnouncements(events){
+  const announcements=new Map();
+  for(const event of [...dividendFallbacks,...events]){
+    try{
+      const code=codeOf(event.code);
+      const perShare=Number(event.perShare);
+      if(!Number.isFinite(perShare)||perShare<=0)continue;
+      const exDate=announcementDate(event.exDate),payDate=announcementDate(event.payDate);
+      announcements.set(code+'|'+exDate,{...event,code,perShare,exDate,payDate});
+    }catch{
+      // Ignore malformed entries while keeping valid announcements.
+    }
+  }
+  return [...announcements.values()];
+}
+dividendEvents=mergeDividendAnnouncements([]);
+const finMindDividendUrl='https://api.finmindtrade.com/api/v4/data';
+const finMindDividendCache=new Map();
+const finMindDividendCacheMs=60*60*1000;
+let workerDividendEvents=[];
+let checkedDividendCodes='';
+
+function dividendStockCodes(){
+  const codes=new Set();
+  for(const trade of state.trades){
+    if(trade.type==='div')continue;
+    try{codes.add(codeOf(trade.code))}catch{}
+  }
+  return [...codes].sort();
+}
+
+function finMindDistribution(row,code){
+  const exDate=row.CashExDividendTradingDate;
+  const payDate=row.CashDividendPaymentDate;
+  const cashFields=['CashEarningsDistribution','CashStatutorySurplus','CashCapitalSurplus'];
+  const perShare=cashFields.reduce((total,key)=>total+Number(row[key]??0),0);
+  if(row.stock_id!==code||!/^\d{4}-\d{2}-\d{2}$/.test(exDate??'')||
+     !/^\d{4}-\d{2}-\d{2}$/.test(payDate??'')||payDate<exDate||
+     !Number.isFinite(perShare)||perShare<=0)return [];
+  return [{code,exDate,payDate,perShare,source:'finmind'}];
+}
+
+async function fetchFinMindDividends(codes,firstYear,force){
+  const events=[], unavailable=[];
+  // Retain successful public announcements through transient source errors.
+  for(let offset=0;offset<codes.length;offset+=5){
+    const batch=codes.slice(offset,offset+5);
+    await Promise.all(batch.map(async code=>{
+      const key=firstYear+'|'+code;
+      const cached=finMindDividendCache.get(key);
+      if(!force&&cached&&Date.now()-cached.checkedAt<finMindDividendCacheMs){
+        events.push(...cached.events);
+        return;
+      }
+      const query=new URLSearchParams({dataset:'TaiwanStockDividend',data_id:code,start_date:firstYear+'-01-01'});
+      try{
+        const response=await fetch(finMindDividendUrl+'?'+query,{signal:AbortSignal.timeout(8000)});
+        if(!response.ok)throw Error('FinMind 暫時無法讀取。');
+        const data=await response.json();
+        if(data.status!==200||!Array.isArray(data.data))throw Error('FinMind 回傳格式有誤。');
+        const announcements=data.data.flatMap(row=>finMindDistribution(row,code));
+        finMindDividendCache.set(key,{checkedAt:Date.now(),events:announcements});
+        events.push(...announcements);
+      }catch{
+        unavailable.push(code);
+        if(cached)events.push(...cached.events);
+      }
+    }));
+  }
+  return {events,unavailable};
+}
+
+async function fetchWorkerDividends(){
+  const response=await fetch(defaultQuoteWorker+'/dividends',{signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('配息公告暫時無法讀取。');
+  const data=await response.json();
+  if(!Array.isArray(data.events))throw Error('配息公告格式有誤。');
+  return data;
+}
+
+async function refreshDividends(force=false){
   if(dividendFetching)return;
+  const codes=dividendStockCodes(), firstYear=Number(today().slice(0,3))+1910;
+  const refreshEpoch=epoch;
+  checkedDividendCodes=codes.join(',');
   dividendCheckedAt=Date.now();
   dividendFetching=true;dividendStatus='更新配息公告中…';render();
   try{
-    const response=await fetch(defaultQuoteWorker+'/dividends',{signal:AbortSignal.timeout(15000)});
-    if(!response.ok)throw Error('配息公告暫時無法讀取。');
-    const data=await response.json();
-    if(!Array.isArray(data.events))throw Error('配息公告格式有誤。');
-    dividendEvents=data.events.flatMap(event=>{
-      try{
-        const code=codeOf(event.code);
-        if(!Number.isFinite(event.perShare)||event.perShare<=0)return [];
-        return [{...event,code,exDate:announcementDate(event.exDate),payDate:announcementDate(event.payDate)}];
-      }catch{return []}
-    });
-    dividendStatus=data.unavailable?.length?'部分配息來源暫時無法讀取。':'';
-  }catch(error){dividendStatus=error.message}
-  finally{dividendFetching=false;if(hydrated)render()}
+    const [worker,finMind]=await Promise.allSettled([
+      fetchWorkerDividends(),
+      fetchFinMindDividends(codes,firstYear,force),
+    ]);
+    if(refreshEpoch!==epoch)return;
+    if(worker.status==='fulfilled')workerDividendEvents=worker.value.events;
+    const supplemental=finMind.status==='fulfilled'?finMind.value.events:[];
+    // Prefer official announcements when both feeds include the same ex-date.
+    dividendEvents=mergeDividendAnnouncements([...supplemental,...workerDividendEvents]);
+    const failed=finMind.status==='fulfilled'?finMind.value.unavailable:codes;
+    dividendStatus=failed.length
+      ? '部分代號暫時無法補查：'+failed.slice(0,5).join('、')+(failed.length>5?' 等':'')+'。'
+      : worker.status==='rejected'&&codes.length===0?'配息公告來源暫時無法讀取。':'';
+  }finally{
+    dividendFetching=false;
+    if(hydrated){
+      render();
+      refreshDividendsIfCodesChanged();
+    }
+  }
+}
+
+function refreshDividendsIfCodesChanged(){
+  if(hydrated&&!dividendFetching&&dividendStockCodes().join(',')!==checkedDividendCodes)refreshDividends();
 }
 function dividendNet(shares, perShare, fee){
   return Math.max(0,Math.round(shares*perShare-fee));
@@ -574,7 +672,7 @@ function pendingDividends(){
       if(!trades||posted.has(key)||posted.has(holding+'|'+event.payDate))continue;
       const shares=trades.reduce((total,tx)=>tx.date<event.exDate?
         total+(tx.type==='sell'?-tx.shares:tx.shares):total,0);
-      if(!shares&&trades.every(tx=>tx.date<event.exDate))continue;
+      if(shares<=0)continue;
       pending.push({...event,key,account:a.id,shares,fee:state.dividendFee??10});
     }
   }
@@ -978,7 +1076,7 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'refresh':refresh();break;
       case 'chooseDividendMonth':chooseDividendPeriod(false);break;
       case 'chooseDividendYear':chooseDividendPeriod(true);break;
-      case 'dividendRefresh':refreshDividends();break;
+      case 'dividendRefresh':refreshDividends(true);break;
       case 'confirmDividend':reviewDividend(id);break;
       case 'dividendFee':modal('預設配息匯費',input('fee','每筆匯費（元）',Math.round(state.dividendFee??10),'number','required min="0" step="1"'),
         d=>save({...state,dividendFee:Number(d.fee)}));break;
@@ -1000,6 +1098,7 @@ function subscribe(user){
   stopSync?.();
   $('dialog').close();
   session=user;hydrated=false;revision=0;state=blank();overviewScroll=0;
+  checkedDividendCodes='';dividendStatus='';dividendEvents=mergeDividendAnnouncements([]);
   $('#workspace').hidden=true;$('#page').replaceChildren();
   authButton.hidden=false;
   authButton.textContent=user?'登出':'使用 Google 登入';
@@ -1018,6 +1117,7 @@ function subscribe(user){
     }
     sessionMessage.textContent='';
     render();
+    refreshDividendsIfCodesChanged();
   },error=>{
     if(token===epoch)sessionMessage.textContent='無法讀取雲端資料。請檢查 Firestore 和權限設定。 '+(error.code??'');
   });
