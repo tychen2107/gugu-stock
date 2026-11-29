@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>股股有錢途</title>
+<title>股股有錢賺</title>
 <meta name="theme-color" content="#f5efe6">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" href="./icon-192.png">
@@ -64,10 +64,18 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .holding-search-bar h2{margin:0;font-size:clamp(1rem,4.5vw,1.35rem);white-space:nowrap}
 .holding-search-bar input{box-sizing:border-box;width:100%;min-width:0;padding:5px 7px;font-size:.92rem}
 .holding-search-bar button{padding:5px 7px;white-space:nowrap;font-size:.86rem}
+section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;padding:26px 18px;border-radius:24px;text-align:center}
+.welcome-icon{width:86px;height:86px;border-radius:20px;display:block;margin:0 auto 8px}
+#welcomeHeading h1{margin:6px 0 12px}
+#session.welcome .row{justify-content:center;gap:8px}
+#session.welcome button{border-color:var(--line);background:var(--cream)}
+#session.welcome #authButton{background:var(--coffee);color:white;border-color:var(--coffee)}
+#session.welcome #sessionMessage{margin-top:8px}
 </style>
-<main><section id="session" class="card" aria-label="Google 帳戶">
-<div class="row"><strong id="sessionLabel">準備登入…</strong><button id="authButton" hidden></button><button id="install" hidden>安裝 App</button></div>
-<small id="sessionMessage" role="status"></small></section><div id="workspace" hidden><header><div class="app-heading"><small>台股與 ETF 投資紀錄</small><h1 class="brush">股股有錢途</h1></div><button class="primary" id="newTx">＋ 記一筆</button></header>
+<main><section id="session" class="card welcome" aria-label="使用方式">
+<div id="welcomeHeading"><img class="welcome-icon" src="./icon-192.png" alt=""><h1 class="brush">股股有錢賺</h1></div>
+<div class="row"><strong id="sessionLabel" hidden></strong><button id="authButton" disabled>使用 Google 登入</button><button id="localButton" type="button">先在本機記帳</button><button id="install" hidden>安裝 App</button></div>
+<small id="sessionMessage" role="status"></small></section><div id="workspace" hidden><header><div class="app-heading"><small>台股與 ETF 投資紀錄</small><h1 class="brush">股股有錢賺</h1></div><button class="primary" id="newTx">＋ 記一筆</button></header>
 <nav aria-label="功能"></nav><div id="status" role="status" class="muted"></div><div id="page"></div></div></main>
 <dialog><form><h2 id="title"></h2><div id="fields"></div><div id="error" class="error" role="alert"></div><div class="row"><button type="button" id="close">取消</button><button class="primary">儲存</button></div></form></dialog>
 <script type="module">
@@ -155,6 +163,8 @@ function positions(trades){
 }
 let state=blank(), cloud, session=null, revision=0, hydrated=false, busy=false;
 let tab='總覽',month=today().slice(0,6),filter='',handler,stopSync;
+const localBookKey='gugu-stock-local-ledger-v1';
+let localMode=false, localSnapshot=null;
 const publicKey='stock-journal-public-market-v2';
 let market={names:{'0050':'元大台灣50','0056':'元大高股息'},quotes:{}};
 try{
@@ -163,6 +173,14 @@ try{
 }catch{}
 function status(s){$('#status').textContent=s}
 async function save(next){
+  if(localMode&&hydrated){
+    if(localStorage.getItem(localBookKey)!==localSnapshot)throw Error('本機帳本已在另一個分頁更新，請重新整理後再試。');
+    const serialized=JSON.stringify(next);
+    try{localStorage.setItem(localBookKey,serialized)}catch{throw Error('本機空間不足或瀏覽器禁止儲存，這筆資料尚未保存。')}
+    localSnapshot=serialized;state=next;
+    render();refreshDividendsIfCodesChanged();
+    return;
+  }
   if(!session||!hydrated)throw Error('請先登入並等候雲端資料載入。');
   if(busy)throw Error('上一筆資料正在儲存，請稍候。');
   busy=true;
@@ -862,7 +880,8 @@ function settings(){
     '<div class="row">'+btn('行情來源設定','quoteWorker')+btn('配息匯費 '+cash(state.dividendFee??10),'dividendFee')+
       btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
     (dividendStatus?'<p class="muted" role="status">'+esc(dividendStatus)+'</p>':'')+
-    '<p class="muted">資料同步到目前登入的 Google 帳號。也可以匯入舊版手帳的 JSON 備份。</p></section>';
+    '<p class="muted">'+(localMode?'目前只存於此瀏覽器。換裝置或登入前，可先匯出 JSON 備份。':
+      '資料同步到目前登入的 Google 帳號。也可以匯入舊版手帳的 JSON 備份。')+'</p></section>';
 }
 let tradeMode='';
 let previousTradeView='';
@@ -945,7 +964,7 @@ async function refresh(){
 function download(){
   const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
-  a.href=url;a.download='股票手帳_資料備份_'+today().replaceAll('/','')+'.json';a.click();
+  a.href=url;a.download='股股有錢賺_資料備份_'+today().replaceAll('/','')+'.json';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function validBackup(data){
@@ -984,6 +1003,7 @@ function validBackup(data){
 
 }
 function restore(){
+  const originalMode=localMode, originalUid=session?.uid;
   const chooser=document.createElement('input');
   chooser.type='file';chooser.accept='.json,application/json';
   chooser.onchange=async()=>{
@@ -991,10 +1011,12 @@ function restore(){
       if(!chooser.files[0])return;
       const next=JSON.parse(await chooser.files[0].text());
       validBackup(next);
-      if(confirm('匯入會取代目前 Google 帳戶的雲端手帳資料。確定匯入嗎？')){
+      if(originalMode!==localMode||originalUid!==session?.uid)throw Error('帳本已切換，請重新選擇備份檔。');
+      const target=localMode?'目前的本機帳本':'目前 Google 帳戶的雲端帳本';
+      if(confirm('匯入會取代'+target+'。確定匯入嗎？')){
         await save(next);status('備份已匯入。');
       }
-    }catch(err){status('匯入失敗，請確認是有效的股票手帳備份。')}
+    }catch(err){status('匯入失敗。'+(err.message??'請確認備份格式。'))}
   };
   chooser.click();
 }
@@ -1095,29 +1117,56 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&hydrated&&Date.now()-dividendCheckedAt>=300000)refreshDividends();
 });
 const authButton=$('#authButton');
+const localButton=$('#localButton');
 const sessionMessage=$('#sessionMessage');
-let epoch=0;
+let epoch=0, observedUser=null, loginChosen=false;
+function showAccountMode(mode){
+  const welcome=mode==='welcome';
+  $('#session').classList.toggle('welcome',welcome);
+  $('#welcomeHeading').hidden=!welcome;
+  $('#sessionLabel').hidden=welcome;
+  localButton.hidden=!welcome;
+  $('#sessionLabel').textContent=mode==='local'?'本機記帳':session?.displayName||session?.email||'Google 帳戶';
+  authButton.textContent=mode==='cloud'?'登出':'使用 Google 登入';
+}
+function resetWorkspace(){
+  tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';holdingQuery='';
+  overviewScroll=0;checkedDividendCodes='';dividendStatus='';
+  dividendEvents=mergeDividendAnnouncements([]);
+}
+function openWorkspace(){
+  hydrated=true;$('#workspace').hidden=false;
+  render();refresh();refreshDividends();
+}
+localButton.onclick=()=>{
+  try{
+    const raw=localStorage.getItem(localBookKey);
+    const data=raw?JSON.parse(raw):blank();
+    validBackup(data);
+    localSnapshot=raw;
+    localMode=true;state={...blank(),...data};
+    resetWorkspace();showAccountMode('local');sessionMessage.textContent='';
+    openWorkspace();
+  }catch(error){sessionMessage.textContent='無法開啟本機帳本。'+error.message}
+};
 function subscribe(user){
+  observedUser=user;
+  if(localMode&&!loginChosen)return;
   const token=++epoch;
   stopSync?.();
   $('dialog').close();
-  session=user;hydrated=false;revision=0;state=blank();overviewScroll=0;
-  checkedDividendCodes='';dividendStatus='';dividendEvents=mergeDividendAnnouncements([]);
+  localMode=false;session=user;hydrated=false;revision=0;state=blank();
+  resetWorkspace();
   $('#workspace').hidden=true;$('#page').replaceChildren();
-  authButton.hidden=false;
-  authButton.textContent=user?'登出':'使用 Google 登入';
-  $('#sessionLabel').textContent=user?(user.displayName||user.email||'Google 帳戶'):'股股有錢途';
-  sessionMessage.textContent=user?'載入雲端資料…':'登入後可在手機與電腦同步記帳。';
+  showAccountMode(user?'cloud':'welcome');
+  sessionMessage.textContent=user?'載入雲端資料…':'登入可跨裝置同步。本機模式可匯出備份。';
   if(!user)return;
   stopSync=cloud.watch(user.uid,record=>{
     if(token!==epoch||record.revision<revision)return;
     state={...blank(),...record.data};revision=record.revision;
     if(!hydrated){
-      hydrated=true;tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';holdingQuery='';
-      $('#workspace').hidden=false;
+      openWorkspace();
       if(!state.accounts.length)editAccount('',true);
-      refresh();
-      refreshDividends();
     }
     sessionMessage.textContent='';
     render();
@@ -1126,18 +1175,26 @@ function subscribe(user){
     if(token===epoch)sessionMessage.textContent='無法讀取雲端資料。請檢查 Firestore 和權限設定。 '+(error.code??'');
   });
 }
+sessionMessage.textContent='登入可跨裝置同步。本機模式可匯出備份。';
 try{
   cloud=await connectCloud();
+  authButton.disabled=false;
   authButton.onclick=async()=>{
     authButton.disabled=true;
-    try{if(session)await cloud.logout();else await cloud.login()}
-    catch(error){sessionMessage.textContent='Google 帳戶操作失敗。 '+(error.code??error.message)}
-    finally{authButton.disabled=false}
+    loginChosen=true;
+    try{
+      if(session)await cloud.logout();
+      else if(observedUser)subscribe(observedUser);
+      else {
+        const result=await cloud.login();
+        if(result?.user&&session?.uid!==result.user.uid)subscribe(result.user);
+      }
+    }catch(error){sessionMessage.textContent='Google 帳戶操作失敗。 '+(error.code??error.message)}
+    finally{loginChosen=false;authButton.disabled=false}
   };
   cloud.observe(subscribe);
 }catch(error){
-  $('#sessionLabel').textContent='股股有錢途';
-  sessionMessage.textContent=error.message;
+  sessionMessage.textContent='Google 登入暫時無法使用。可先在本機記帳。';
 }
 </script>
 <script defer src="./install.js"></script></html>

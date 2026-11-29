@@ -1,5 +1,5 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.1';
+const cacheName = prefix + ':v2.2';
 const shell = ['./', './index.html', './cloud.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
