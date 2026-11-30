@@ -525,7 +525,7 @@ const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximum
 function holdingCard(p,closed){
   const q=quote(p.code), s=metrics([p]), id=p.account+'|'+p.code;
   const name=p.name||securityName(p.code);
-  return '<article class="holding-card" data-stock-search="'+esc([p.code,name].join(' '))+'"><div class="row"><span class="holding-title">'+
+  return '<article class="holding-card" id="holding-'+esc(id)+'" data-stock-search="'+esc([p.code,name].join(' '))+'"><div class="row"><span class="holding-title">'+
     '<span class="holding-code">'+esc(p.code)+'</span><span class="holding-name">'+esc(name)+'</span>'+
     '<small>'+esc(account(p.account)?.name)+'</small></span>'+btn('明細','detail',id,'class="holding-open" aria-label="查看 '+esc(p.code+' '+(p.name||securityName(p.code)))+' 明細"')+ '</div><div class="holding-primary">'+
     amountCell('持有股數',fmt(p.shares)+' 股')+
@@ -1089,11 +1089,14 @@ function restore(){
   };
   chooser.click();
 }
-let overviewScroll=0;
+let overviewScroll=0, overviewAnchor=null;
 const detailStateKey='guguHoldingDetail';
 function showHoldingDetail(id){
   overviewScroll=window.scrollY;
+  const card=document.getElementById('holding-'+id);
+  overviewAnchor=card?{id,offset:card.getBoundingClientRect().top}:null;
   const navigation=window.history;
+  if('scrollRestoration' in navigation)navigation.scrollRestoration='manual';
   const destination={...navigation.state,[detailStateKey]:id};
   if(navigation.state?.[detailStateKey])navigation.replaceState(destination,'');
   else navigation.pushState(destination,'');
@@ -1102,7 +1105,12 @@ function showHoldingDetail(id){
 }
 function returnToOverview(){
   tab='總覽';filter='';tradeMode='';render();
-  requestAnimationFrame(()=>window.scrollTo(0,overviewScroll));
+  requestAnimationFrame(()=>{
+    if(tab!=='總覽')return;
+    const card=overviewAnchor&&document.getElementById('holding-'+overviewAnchor.id);
+    const target=card&&!card.hidden?window.scrollY+card.getBoundingClientRect().top-overviewAnchor.offset:overviewScroll;
+    window.scrollTo(0,Math.max(0,target));
+  });
 }
 window.addEventListener('popstate',event=>{
   if(!hydrated)return;
@@ -1214,7 +1222,7 @@ function showAccountMode(mode){
 }
 function resetWorkspace(){
   tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';holdingQuery='';
-  overviewScroll=0;checkedDividendCodes='';dividendStatus='';
+  overviewScroll=0;overviewAnchor=null;checkedDividendCodes='';dividendStatus='';
   dividendEvents=mergeDividendAnnouncements([]);
 }
 function openWorkspace(){
