@@ -1120,7 +1120,12 @@ window.addEventListener('popstate',event=>{
     window.scrollTo(0,0);
   }else returnToOverview();
 });
-$('#newTx').onclick=()=>editTx();
+$('#newTx').onclick=()=>{
+  if(tab!=='交易'||!filter){editTx();return}
+  const [account,code]=filter.split('|');
+  const name=state.trades.find(t=>t.account===account&&t.code===code&&t.name)?.name||securityName(code);
+  editTx('',{account,code,name});
+};
 document.querySelector('main').addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
   if(!button)return;
