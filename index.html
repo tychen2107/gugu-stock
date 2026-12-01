@@ -24,10 +24,18 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .trade-list{max-height:min(66dvh,39rem);overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;padding:4px}
 .trade-list:focus-visible{outline:2px solid var(--coffee);border-radius:12px}
 .trade-card{padding:9px 11px}
-.trade-heading,.trade-meta{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
-.trade-heading strong{flex:1;min-width:0;overflow-wrap:anywhere}
-.trade-heading time,.trade-meta span{white-space:nowrap}
-.trade-kind{padding:0 6px;border-radius:6px;background:#edf1f4}
+.trade-heading{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
+.trade-heading strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:1.125rem}
+.trade-heading-details{display:flex;align-items:baseline;gap:8px;margin-left:auto;white-space:nowrap}
+.trade-meta{display:grid;grid-template-columns:minmax(7.25rem,42%) minmax(0,1fr);align-items:baseline;gap:2px 8px;font-size:.9375rem;font-variant-numeric:tabular-nums}
+.trade-meta>*{justify-self:start;white-space:nowrap}
+.trade-meta .trade-amount{font-size:1.125rem;font-weight:600}
+.trade-meta .trade-fee{font-size:.875rem}
+.trade-kind{padding:0 6px;border-radius:6px;background:#edf1f4;font-size:.875rem}
+@media(max-width:360px){
+  .trade-meta{column-gap:6px;font-size:.875rem}
+  .trade-meta .trade-amount{font-size:1rem}
+}
 .trade-kind-buy{color:#a2333c;background:#faebe9}
 .trade-kind-sell{color:#347055;background:#e9f2e8}
 .trade-note{display:block;margin-top:3px;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -897,14 +905,14 @@ function history(){
       const hasEnteredPrice=Number.isFinite(enteredPrice)&&enteredPrice>0;
       const price=hasEnteredPrice?enteredPrice:(t.shares>0?t.amount/t.shares:0);
       const priceText=trade&&Number.isFinite(price)&&price>0?
-        '<span>成交價 NT$ '+twoDecimals.format(price)+'</span>':'';
+        '<span>成交價 '+twoDecimals.format(price)+'</span>':'';
       const shareText=t.shares?'<span>'+fmt(t.shares)+' 股</span>':'';
+      const amountText=t.type==='stockDiv'?'':'<span class="trade-amount">'+cash(t.amount)+'</span>';
       const kind='<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>';
       return '<article class="trade-card"><div class="trade-heading"><strong>'+esc([t.code,name].filter(Boolean).join(' '))+
-        '</strong>'+(trade?kind:'')+'<small><time>'+esc(t.date)+'</time></small></div><div class="trade-meta">'+
-        (trade?'':kind)+(t.type==='stockDiv'?'':'<span>'+cash(t.amount)+'</span>')+
-        (trade?'<small><span>手續費 '+cash(t.fee)+'</span></small>':shareText)+'</div>'+
-        (trade&&(shareText||priceText)?'<div class="trade-meta">'+shareText+priceText+'</div>':'')+
+        '</strong><div class="trade-heading-details">'+kind+'<small><time>'+esc(t.date)+'</time></small></div></div>'+
+        '<div class="trade-meta">'+amountText+
+        (trade?'<small class="trade-fee">手續費 '+cash(t.fee)+'</small>'+(shareText||'<span></span>')+priceText:shareText)+'</div>'+
         (note?'<small class="trade-note">'+esc(note)+'</small>':'')+
         '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div></article>';
     }).join('')+'</div>':'<p class="muted">這裡還沒有交易。</p>')+'</section>';
