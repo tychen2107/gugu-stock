@@ -896,15 +896,15 @@ function history(){
       const enteredPrice=Number(t.tradePrice);
       const hasEnteredPrice=Number.isFinite(enteredPrice)&&enteredPrice>0;
       const price=hasEnteredPrice?enteredPrice:(t.shares>0?t.amount/t.shares:0);
-      const priceLabel=hasEnteredPrice?'每股成交價':'每股均價（換算）';
       const priceText=trade&&Number.isFinite(price)&&price>0?
-        '<span>'+priceLabel+' NT$ '+twoDecimals.format(price)+'</span>':'';
+        '<span>成交價 NT$ '+twoDecimals.format(price)+'</span>':'';
+      const shareText=t.shares?'<span>'+fmt(t.shares)+' 股</span>':'';
+      const kind='<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>';
       return '<article class="trade-card"><div class="trade-heading"><strong>'+esc([t.code,name].filter(Boolean).join(' '))+
-        '</strong><small><time>'+esc(t.date)+'</time></small></div><div class="trade-meta">'+
-        '<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>'+
-        (t.type==='stockDiv'?'':'<span>'+cash(t.amount)+'</span>')+(t.shares?'<span>'+fmt(t.shares)+' 股</span>':'')+
-        (trade?'<small><span>手續費 '+cash(t.fee)+'</span></small>':'')+'</div>'+
-        (priceText?'<small class="trade-meta">'+priceText+'</small>':'')+
+        '</strong>'+(trade?kind:'')+'<small><time>'+esc(t.date)+'</time></small></div><div class="trade-meta">'+
+        (trade?'':kind)+(t.type==='stockDiv'?'':'<span>'+cash(t.amount)+'</span>')+
+        (trade?'<small><span>手續費 '+cash(t.fee)+'</span></small>':shareText)+'</div>'+
+        (trade&&(shareText||priceText)?'<div class="trade-meta">'+shareText+priceText+'</div>':'')+
         (note?'<small class="trade-note">'+esc(note)+'</small>':'')+
         '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div></article>';
     }).join('')+'</div>':'<p class="muted">這裡還沒有交易。</p>')+'</section>';
