@@ -31,6 +31,8 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .trade-meta>*{justify-self:start;white-space:nowrap}
 .trade-meta .trade-amount{font-size:1.125rem;font-weight:600}
 .trade-meta .trade-fee{font-size:.875rem}
+.trade-meta .trade-detail{font-size:1em;font-weight:400;line-height:1.45}
+.trade-detail-label{color:var(--muted)}
 .trade-kind{padding:0 6px;border-radius:6px;background:#edf1f4;font-size:.875rem}
 @media(max-width:360px){
   .trade-meta{column-gap:6px;font-size:.875rem}
@@ -905,8 +907,10 @@ function history(){
       const hasEnteredPrice=Number.isFinite(enteredPrice)&&enteredPrice>0;
       const price=hasEnteredPrice?enteredPrice:(t.shares>0?t.amount/t.shares:0);
       const priceText=trade&&Number.isFinite(price)&&price>0?
-        '<span>成交價 '+twoDecimals.format(price)+'</span>':'';
-      const shareText=t.shares?'<span>'+fmt(t.shares)+' 股</span>':'';
+        '<span class="trade-detail"><span class="trade-detail-label">成交價</span> '+twoDecimals.format(price)+'</span>':'';
+      const shareText=t.shares?(trade?
+        '<span class="trade-detail"><span class="trade-detail-label">股數</span> '+fmt(t.shares)+' 股</span>':
+        '<span>'+fmt(t.shares)+' 股</span>'):'';
       const amountText=t.type==='stockDiv'?'':'<span class="trade-amount">'+cash(t.amount)+'</span>';
       const kind='<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>';
       return '<article class="trade-card"><div class="trade-heading"><strong>'+esc([t.code,name].filter(Boolean).join(' '))+
