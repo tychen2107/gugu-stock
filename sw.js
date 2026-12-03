@@ -1,6 +1,6 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.2';
-const shell = ['./', './index.html', './cloud.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const cacheName = prefix + ':v2.3-privacy';
+const shell = ['./', './index.html', './cloud.js', './privacy.js', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));

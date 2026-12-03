@@ -88,6 +88,7 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 <small id="sessionMessage" role="status"></small></section><div id="workspace" hidden><header><div class="app-heading"><small>台股與 ETF 投資紀錄</small><h1 class="brush">股股有錢賺</h1></div><button class="primary" id="newTx">＋ 記一筆</button></header>
 <nav aria-label="功能"></nav><div id="status" role="status" class="muted"></div><div id="page"></div></div></main>
 <dialog><form><h2 id="title"></h2><div id="fields"></div><div id="error" class="error" role="alert"></div><div class="row"><button type="button" id="close">取消</button><button class="primary">儲存</button></div></form></dialog>
+<script src="./privacy.js"></script>
 <script type="module">
 import { connectCloud } from "./cloud.js";
 'use strict';
@@ -952,7 +953,7 @@ function plans(){
     '</section>';
 }
 function settings(){
-  return '<section class="card"><div class="row"><h2 class="brush">券商帳戶</h2>'+btn('＋ 新增帳戶','newAccount')+'</div>'+
+  return window.guguPrivacy.settings()+'<section class="card"><div class="row"><h2 class="brush">券商帳戶</h2>'+btn('＋ 新增帳戶','newAccount')+'</div>'+
     state.accounts.map(a=>'<article><div class="row"><strong>'+esc(a.name)+'</strong>'+btn('編輯','editAccount',a.id)+'</div>'+
       '<div>帳戶費率 '+fmt(accountFeeRate(a),6)+'%</div><div class="broker-fees">'+
       ['rec','odd','lot'].map(m=>'<small class="broker-fee"><span>'+labels[m]+'</span>'+
@@ -1293,6 +1294,7 @@ function subscribe(user){
 sessionMessage.textContent='登入可跨裝置同步。本機模式可匯出備份。';
 try{
   cloud=await connectCloud();
+  window.guguPrivacy.setRecovery(async()=>{if(!session||localMode)throw Error("請使用原 PIN");await cloud.reauthenticate(session.uid)});
   authButton.disabled=false;
   authButton.onclick=async()=>{
     authButton.disabled=true;

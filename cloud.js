@@ -18,6 +18,7 @@ export async function connectCloud() {
     observe: callback => auth.onAuthStateChanged(login, callback),
     login: () => auth.signInWithPopup(login, new auth.GoogleAuthProvider()),
     logout: () => auth.signOut(login),
+    async reauthenticate(uid) { if(login.currentUser?.uid!==uid) throw Error("帳號不符"); await auth.reauthenticateWithPopup(login.currentUser,new auth.GoogleAuthProvider()); },
     watch(uid, onRecord, onError) {
       return db.onSnapshot(ref(uid), {includeMetadataChanges:true}, snapshot => {
         if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
