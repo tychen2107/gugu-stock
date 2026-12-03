@@ -1,5 +1,5 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.3-privacy';
+const cacheName = prefix + ':v2.4-privacy-art';
 const shell = ['./', './index.html', './cloud.js', './privacy.js', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
