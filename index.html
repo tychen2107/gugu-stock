@@ -135,15 +135,29 @@ function estimate(plan,account,price){
   }
   return low;
 }
+const stockKey=t=>t.account+'|'+t.code;
+const roundKey=t=>stockKey(t)+(t.closedRound?'|'+t.closedRound:'');
+function closeInvestment(trades,key){
+  const entries=trades.filter(t=>roundKey(t)===key);
+  if(!entries.some(t=>t.type==='sell')||positions(entries)[0]?.shares!==0)return trades;
+  const closedRound=entries[0].id;
+  return trades.map(t=>roundKey(t)===key?{...t,closedRound}:t);
+}
+function migrateClosedRounds(data){
+  let trades=data.trades;
+  for(const key of data.closed??[])trades=closeInvestment(trades,key);
+  return {...data,trades,closed:[]};
+}
 function positions(trades){
   const rows=new Map();
   for(const tx of trades.slice().sort((a,b)=>a.date.localeCompare(b.date))){
-    const id=tx.account+'|'+tx.code;
-    if(!rows.has(id))rows.set(id,{account:tx.account,code:tx.code,name:tx.name,shares:0,cost:0,tradeCost:0,hasOpening:false,lots:[],basis:0,realized:0,div:0});
+    const id=roundKey(tx);
+    if(!rows.has(id))rows.set(id,{account:tx.account,code:tx.code,name:tx.name,closedRound:tx.closedRound,lastSale:'',shares:0,cost:0,tradeCost:0,hasOpening:false,lots:[],basis:0,realized:0,div:0});
     const p=rows.get(id);
     if(tx.name)p.name=tx.name;
     if(tx.type==='div'){p.div+=tx.amount;continue}
     if(tx.type==='sell'){
+      p.lastSale=tx.date;
       if(tx.shares>p.shares)throw Error(tx.date+' 的 '+tx.code+' 賣出股數超過當時持股。');
       const cost=p.cost*tx.shares/p.shares;
       const remainingFraction=(p.shares-tx.shares)/p.shares;
@@ -311,6 +325,7 @@ function confirmSimilarTrade(trade,original){
 function editTx(id='',draft={}){
   if(!state.accounts.length){editAccount('',true);return}
   const original=state.trades.find(t=>t.id===id);
+  if(original?.closedRound)return;
   const tx=original??draft;
   const legacyLot=original?.mode==='lot'&&original.shares%1000!==0;
   const initialLots=tx.mode==='lot'&&tx.shares>0&&!legacyLot?tx.shares/1000:1;
@@ -327,6 +342,7 @@ function editTx(id='',draft={}){
     num('fee','券商手續費',original?.fee??'')+num('tax','證交稅',tx.tax??0)+'</div>'+
     '<small id="feeHint"></small><div id="buyCost"><small></small></div><button type="button" id="recalculateFee" hidden>重新帶入手續費</button>'+input('note','備註（選填）',tx.note??'','text',''),
     data=>{
+      if(id&&state.trades.find(t=>t.id===id)?.closedRound)throw Error('這筆交易已結案。');
       const date=roc(data.date);
       if(date>today())throw Error('成交或入帳日不可晚於今天。');
       const shares=data.lots===undefined?Number(data.shares||0):Number(data.lots)*1000;
@@ -550,7 +566,7 @@ function metrics(rows){
 const amountCell=(label,value)=>'<div><small>'+label+'</small><div>'+value+'</div></div>';
 const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
 function holdingCard(p,closed){
-  const q=quote(p.code), s=metrics([p]), id=p.account+'|'+p.code;
+  const q=quote(p.code), s=metrics([p]), id=roundKey(p);
   const name=p.name||securityName(p.code);
   return '<article class="holding-card" id="holding-'+esc(id)+'" data-stock-search="'+esc([p.code,name].join(' '))+'"><div class="row"><span class="holding-title">'+
     '<span class="holding-code">'+esc(p.code)+'</span><span class="holding-name">'+esc(name)+'</span>'+
@@ -560,6 +576,7 @@ function holdingCard(p,closed){
     amountCell('每股含息成本',p.shares?twoDecimals.format((s.cost-s.div)/p.shares):'—')+'</div><div class="holding-reference">'+
     amountCell('投資成本（含手續費）',cash(s.cost))+
     amountCell('累積實收股息',cash(s.div))+
+    (closed?amountCell('已實現損益',colored(p.realized)):'')+
     (p.shares?amountCell('含息總成本',cash(s.cost-s.div)):'')+
     (p.shares&&q?amountCell('最新成交價',unitPrice(q.price)+' · '+esc(q.date+' '+q.time))+
       amountCell('市值',cash(s.value)):'')+
@@ -568,8 +585,8 @@ function holdingCard(p,closed){
       amountCell('預估損益',colored(s.unrealized))+
       amountCell('預估報酬率',s.cost?twoDecimals.format(s.unrealized/s.cost*100)+'%':'—'):'')+'</div>'+
     '<div class="row holding-actions">'+
-    (closed?btn('移回總覽','reopen',id):!p.shares?btn('移到已結束','archive',id):'')+
-    btn('刪除股票','removeStock',id)+'</div></article>';
+    (closed?'<small>已結案 · 最後賣出 '+esc(p.lastSale)+'</small>':
+      (!p.shares&&p.lastSale?btn('結案','archive',id):'')+btn('刪除股票','removeStock',id))+'</div></article>';
 }
 // Verified 00937B distributions for November and December 2026.
 const dividendReferenceNames={'2330':'台積電','00937B':'群益ESG投等債20+'};
@@ -890,6 +907,7 @@ function linkRecurringTrade(key){
 }
 function overview(){
   const rows=positions(state.trades), t=metrics(rows);
+  const current=rows.filter(p=>!p.closedRound), ended=rows.filter(p=>p.closedRound);
   return dividendSummary()+recurringReview()+'<section class="card"><h2 class="brush blue">整體投資損益</h2><div class="grid">'+
     (t.total===null?'':amountCell('含息總損益',colored(t.total))+
       amountCell('含息報酬率',t.rate===null?'—':fmt(t.rate,2)+'%'))+
@@ -903,15 +921,14 @@ function overview(){
     '</section><section class="card"><div class="holding-search-bar"><h2 class="brush blue">持股總覽</h2>'+
     '<input id="holdingSearch" type="search" aria-label="搜尋股票代號或名稱" placeholder="搜尋股票" value="'+esc(holdingQuery)+'">'+
     btn('更新股價','refresh')+'</div><div id="activeHoldings">'+
-    (rows.some(p=>!state.closed.includes(p.account+'|'+p.code))?
-      rows.filter(p=>!state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,false)).join(''):
+    (current.length?current.map(p=>holdingCard(p,false)).join(''):
       '<p class="muted">新增買入紀錄，或輸入期初股數與總成本。</p>')+
     '</div><p id="noHoldingResults" class="muted" role="status" hidden>找不到符合的持股。</p></section>'+
-    (state.closed.length?'<section class="card"><h2 class="brush">已結束</h2>'+
-      rows.filter(p=>state.closed.includes(p.account+'|'+p.code)).map(p=>holdingCard(p,true)).join('')+'</section>':'');
+    (ended.length?'<section class="card"><h2 class="brush">已結束</h2>'+
+      ended.map(p=>holdingCard(p,true)).join('')+'</section>':'');
 }
 function history(){
-  const list=state.trades.filter(t=>!filter||filter===t.account+'|'+t.code).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
+  const list=state.trades.filter(t=>!filter||filter===roundKey(t)).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
   const filterControls='<div class="row">'+select('tradeMode','篩選交易',[['','全部交易'],['single','單筆買進'],['rec','定期定額買進'],['odd','單筆零股'],['lot','單筆整張'],['div','現金股息'],['stockDiv','配股'],['opening','期初持股']],tradeMode)+(filter?btn('顯示所有股票','clear'):'')+'</div>';
   const items=list.filter(t=>{
     if(!tradeMode)return true;
@@ -920,8 +937,15 @@ function history(){
     if(['div','stockDiv','opening'].includes(tradeMode))return t.type===tradeMode;
     return ['buy','sell'].includes(t.type)&&t.mode===tradeMode;
   });
-  const heading='<h2 class="brush blue">'+(filter?esc(filter.split('|')[1])+' 明細':'交易紀錄')+'</h2>';
-  return '<section class="card">'+(filter?'<div class="row detail-header">'+heading+btn('‹ 返回總覽','backOverview')+'</div>':heading)+filterControls+
+  let averageSummary='';
+  if(filter&&items.length&&['single','rec'].includes(tradeMode)){
+    const shares=items.reduce((total,t)=>total+t.shares,0);
+    const amount=items.reduce((total,t)=>total+t.amount,0);
+    if(shares>0)averageSummary='<p><strong>'+(tradeMode==='rec'?'定期定額':'單筆')+
+      '成交均價 NT$ '+twoDecimals.format(amount/shares)+'</strong> · 累計買進 '+fmt(shares)+' 股</p>';
+  }
+  const heading='<h2 class="brush blue">'+(filter?esc(filter.split('|')[1])+(filter.split('|')[2]?' 已結案明細':' 明細'):'交易紀錄')+'</h2>';
+  return '<section class="card">'+(filter?'<div class="row detail-header">'+heading+btn('‹ 返回總覽','backOverview')+'</div>':heading)+filterControls+averageSummary+
     (items.length?'<div id="tradeList" class="trade-list" tabindex="0" role="region" aria-label="交易明細清單">'+items.map(t=>{
       const name=t.name||securityName(t.code);
       const note=String(t.note??'').trim();
@@ -941,7 +965,7 @@ function history(){
         '<div class="trade-meta">'+amountText+
         (trade?'<small class="trade-fee">手續費 '+cash(t.fee)+'</small>'+(shareText||'<span></span>')+priceText:shareText)+'</div>'+
         (note?'<small class="trade-note">'+esc(note)+'</small>':'')+
-        '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div></article>';
+        (t.closedRound?'已結案' : '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div>')+'</article>';
     }).join('')+'</div>':'<p class="muted">這裡還沒有交易。</p>')+'</section>';
 }
 let endedPlansExpanded=false;
@@ -1113,6 +1137,7 @@ function validBackup(data){
     if(!ids.has(t.account)||!['buy','sell','div','stockDiv','opening'].includes(t.type)||!['rec','odd','lot'].includes(t.mode)||
       (t.type==='stockDiv'?(t.amount!==0||t.fee!==0||t.tax!==0):!goodNumber(t.amount,.01))||!goodNumber(t.fee)||!goodNumber(t.tax)||!Number.isSafeInteger(t.shares)||t.shares<(t.type==='div'?0:1))throw Error('備份的交易資料有誤。');
     t.code=codeOf(t.code);t.date=roc(t.date);
+    if(t.closedRound!==undefined&&!goodId(t.closedRound))throw Error('備份的投資輪次有誤。');
   }
   for(const p of data.plans){
     if(!ids.has(p.account)||!Number.isInteger(p.day)||p.day<1||p.day>31||!goodNumber(p.budget,1)||
@@ -1131,7 +1156,9 @@ function validBackup(data){
   }
   if(data.quoteWorker)data.quoteWorker=workerUrl(data.quoteWorker);
   if(data.dividendFee!==undefined&&!goodNumber(data.dividendFee))throw Error('備份的配息匯費格式有誤。');
-  const ended=new Set(positions(data.trades).filter(p=>!p.shares).map(p=>p.account+'|'+p.code));
+  const rows=positions(data.trades);
+  if(rows.some(p=>p.closedRound&&(p.shares||!p.lastSale)))throw Error('備份的結案交易有誤。');
+  const ended=new Set(rows.filter(p=>!p.shares&&!p.closedRound).map(stockKey));
   data.closed=Array.isArray(data.closed)?[...new Set(data.closed.filter(id=>ended.has(id)))]:[];
 
 }
@@ -1147,7 +1174,7 @@ function restore(){
       if(originalMode!==localMode||originalUid!==session?.uid)throw Error('帳本已切換，請重新選擇備份檔。');
       const target=localMode?'目前的本機帳本':'目前 Google 帳戶的雲端帳本';
       if(confirm('匯入會取代'+target+'。確定匯入嗎？')){
-        await save(next);status('備份已匯入。');
+        await save(migrateClosedRounds(next));status('備份已匯入。');
       }
     }catch(err){status('匯入失敗。'+(err.message??'請確認備份格式。'))}
   };
@@ -1179,7 +1206,7 @@ function returnToOverview(){
 window.addEventListener('popstate',event=>{
   if(!hydrated)return;
   const id=event.state?.[detailStateKey];
-  if(id&&state.trades.some(t=>t.account+'|'+t.code===id)){
+  if(id&&state.trades.some(t=>roundKey(t)===id)){
     tab='交易';filter=id;tradeMode='';render();
     window.scrollTo(0,0);
   }else returnToOverview();
@@ -1239,7 +1266,7 @@ document.querySelector('main').addEventListener('click',async event=>{
       }
       case 'editTx':editTx(id);break;
       case 'deleteTx':{
-        if(!confirm('確定刪除這筆交易？'))break;
+        if(state.trades.find(t=>t.id===id)?.closedRound||!confirm('確定刪除這筆交易？'))break;
         const trades=state.trades.filter(t=>t.id!==id);
         const rows=positions(trades);
         const ended=new Set(rows.filter(p=>!p.shares).map(p=>p.account+'|'+p.code));
@@ -1267,17 +1294,19 @@ document.querySelector('main').addEventListener('click',async event=>{
         await save({...state,skippedPlanPeriods:(state.skippedPlanPeriods??[]).filter(key=>key!==id)});
         break;
       case 'archive':{
-        const p=positions(state.trades).find(p=>p.account+'|'+p.code===id);
-        if(p&&!p.shares&&!state.closed.includes(id))await save({...state,closed:[...state.closed,id]});
+        const trades=closeInvestment(state.trades,id);
+        if(trades!==state.trades&&confirm('結案這一輪投資？交易將保留在已結束，下次買進會從新一輪開始。')){
+          await save({...state,trades});
+        }
         break;
       }
-      case 'reopen':await save({...state,closed:state.closed.filter(key=>key!==id)});break;
       case 'removeStock':{
         const [accountId,code]=id.split('|');
         const belongs=x=>x.account===accountId&&x.code===code;
-        const trades=state.trades.filter(belongs).length, plans=state.plans.filter(belongs).length;
+        const activeTrade=t=>belongs(t)&&!t.closedRound;
+        const trades=state.trades.filter(activeTrade).length, plans=state.plans.filter(belongs).length;
         if(!confirm('永久刪除 '+account(accountId)?.name+' 的 '+code+'？將刪除 '+trades+' 筆交易與 '+plans+' 個定期定額計畫。已實現損益和股息統計也會重新計算。'))break;
-        await save({...state,trades:state.trades.filter(x=>!belongs(x)),plans:state.plans.filter(x=>!belongs(x)),
+        await save({...state,trades:state.trades.filter(x=>!activeTrade(x)),plans:state.plans.filter(x=>!belongs(x)),
           closed:state.closed.filter(key=>key!==id)});break;
       }
       case 'quoteWorker':editQuoteWorker();break;
@@ -1326,7 +1355,7 @@ localButton.onclick=()=>{
     const data=raw?JSON.parse(raw):blank();
     validBackup(data);
     localSnapshot=raw;
-    localMode=true;state={...blank(),...data};
+    localMode=true;state=migrateClosedRounds({...blank(),...data});
     resetWorkspace();showAccountMode('local');sessionMessage.textContent='';
     openWorkspace();
   }catch(error){sessionMessage.textContent='無法開啟本機帳本。'+error.message}
@@ -1345,7 +1374,7 @@ function subscribe(user){
   if(!user)return;
   stopSync=cloud.watch(user.uid,record=>{
     if(token!==epoch||record.revision<revision)return;
-    state={...blank(),...record.data};revision=record.revision;
+    state=migrateClosedRounds({...blank(),...record.data});revision=record.revision;
     if(!hydrated){
       openWorkspace();
       if(!state.accounts.length)editAccount('',true);
