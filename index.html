@@ -24,8 +24,11 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .trade-list{max-height:min(66dvh,39rem);overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;padding:4px}
 .trade-list:focus-visible{outline:2px solid var(--coffee);border-radius:12px}
 .trade-card{padding:9px 11px}
-.trade-heading{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
-.trade-heading strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:1.125rem}
+.trade-heading{display:flex;align-items:baseline;gap:8px}
+.trade-heading>small{flex:none}
+.trade-heading strong{display:flex;gap:.3em;flex:1;min-width:0;white-space:nowrap;font-size:1.125rem}
+.trade-code{flex:none}
+.trade-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .trade-heading time{white-space:nowrap}
 .trade-value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .trade-value-fields{display:flex;align-items:baseline;gap:2px 8px;flex-wrap:wrap}
@@ -964,7 +967,8 @@ function history(){
         '<span>'+fmt(t.shares)+' 股</span>'):'';
       const amountText=t.type==='stockDiv'?'':'<span class="trade-amount">'+cash(t.amount)+'</span>';
       const kind='<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>';
-      return '<article class="trade-card"><div class="trade-heading"><strong>'+esc([t.code,name].filter(Boolean).join(' '))+
+      return '<article class="trade-card"><div class="trade-heading"><strong><span class="trade-code">'+esc(t.code)+'</span>'+
+        (name?'<span class="trade-name" title="'+esc(name)+'">'+esc(name)+'</span>':'')+
         '</strong><small><time>'+esc(t.date)+'</time></small></div>'+
         '<div class="trade-value-row"><div class="trade-value-fields">'+amountText+
         (trade?'<small class="trade-fee">手續費 '+cash(t.fee)+'</small>':shareText)+'</div>'+kind+'</div>'+

@@ -1,5 +1,5 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.9-trade-card-layout';
+const cacheName = prefix + ':v2.10-trade-name-ellipsis';
 const shell = ['./', './index.html', './cloud.js', './privacy.js', './privacy-lock.webp', './privacy-lock-base.webp', './privacy-lock-shackle.webp', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
