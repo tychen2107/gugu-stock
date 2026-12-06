@@ -26,17 +26,21 @@ section#session{padding:3px 10px;margin:0 0 14px;border-radius:14px}
 .trade-card{padding:9px 11px}
 .trade-heading{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
 .trade-heading strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:1.125rem}
-.trade-heading-details{display:flex;align-items:baseline;gap:8px;margin-left:auto;white-space:nowrap}
+.trade-heading time{white-space:nowrap}
+.trade-value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.trade-value-fields{display:flex;align-items:baseline;gap:2px 8px;flex-wrap:wrap}
+.trade-value-fields>*{white-space:nowrap}
+.trade-value-row .trade-kind{margin-left:auto;white-space:nowrap}
 .trade-meta{display:grid;grid-template-columns:minmax(7.25rem,42%) minmax(0,1fr);align-items:baseline;gap:2px 8px;font-size:.9375rem;font-variant-numeric:tabular-nums}
 .trade-meta>*{justify-self:start;white-space:nowrap}
-.trade-meta .trade-amount{font-size:1.125rem;font-weight:600}
-.trade-meta .trade-fee{font-size:.875rem}
+.trade-value-row .trade-amount{font-size:1.125rem;font-weight:600}
+.trade-value-row .trade-fee{font-size:.875rem}
 .trade-meta .trade-detail{font-size:1em;font-weight:400;line-height:1.45}
 .trade-detail-label{color:var(--muted)}
 .trade-kind{padding:0 6px;border-radius:6px;background:#edf1f4;font-size:.875rem}
 @media(max-width:360px){
   .trade-meta{column-gap:6px;font-size:.875rem}
-  .trade-meta .trade-amount{font-size:1rem}
+  .trade-value-row .trade-amount{font-size:1rem}
 }
 .trade-kind-buy{color:#a2333c;background:#faebe9}
 .trade-kind-sell{color:#347055;background:#e9f2e8}
@@ -961,9 +965,10 @@ function history(){
       const amountText=t.type==='stockDiv'?'':'<span class="trade-amount">'+cash(t.amount)+'</span>';
       const kind='<span class="trade-kind trade-kind-'+esc(t.type)+'">'+(t.type==='buy'?'買進':labels[t.type])+'</span>';
       return '<article class="trade-card"><div class="trade-heading"><strong>'+esc([t.code,name].filter(Boolean).join(' '))+
-        '</strong><div class="trade-heading-details">'+kind+'<small><time>'+esc(t.date)+'</time></small></div></div>'+
-        '<div class="trade-meta">'+amountText+
-        (trade?'<small class="trade-fee">手續費 '+cash(t.fee)+'</small>'+(shareText||'<span></span>')+priceText:shareText)+'</div>'+
+        '</strong><small><time>'+esc(t.date)+'</time></small></div>'+
+        '<div class="trade-value-row"><div class="trade-value-fields">'+amountText+
+        (trade?'<small class="trade-fee">手續費 '+cash(t.fee)+'</small>':shareText)+'</div>'+kind+'</div>'+
+        (trade?'<div class="trade-meta">'+(shareText||'<span></span>')+priceText+'</div>':'')+
         (note?'<small class="trade-note">'+esc(note)+'</small>':'')+
         (t.closedRound?'已結案' : '<div class="trade-actions">'+btn('修改','editTx',t.id)+btn('刪除','deleteTx',t.id)+'</div>')+'</article>';
     }).join('')+'</div>':'<p class="muted">這裡還沒有交易。</p>')+'</section>';
