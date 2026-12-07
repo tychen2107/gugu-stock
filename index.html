@@ -88,6 +88,7 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 #session.welcome button{border-color:var(--line);background:var(--cream)}
 #session.welcome #authButton{background:var(--coffee);color:white;border-color:var(--coffee)}
 #session.welcome #sessionMessage{margin-top:8px}
+.brush.review-yellow:before{background:repeating-linear-gradient(177deg,#ffffff38 0 1px,transparent 1px 4px),#f4e3a6}
 </style>
 <main><section id="session" class="card welcome" aria-label="使用方式">
 <div id="welcomeHeading"><img class="welcome-icon" src="./icon-192.png" alt=""><h1 class="brush">股股有錢賺</h1></div>
@@ -757,7 +758,7 @@ function dividendReview(){
   const pending=pendingDividends();
   if(!pending.length)return '';
   return '<details id="dividendReview" class="card dividend-review" '+(dividendExpanded?'open':'')+'><summary>'+
-    '<strong class="brush blue">配息待確認</strong><small>'+fmt(pending.length)+' 筆</small></summary>'+
+    '<strong class="brush review-yellow">配息待確認</strong><small>'+fmt(pending.length)+' 筆</small></summary>'+
     '<div class="row dividend-tools">'+btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
     (dividendStatus?'<p class="muted" role="status">'+esc(dividendStatus)+'</p>':'')+
     pending.map(p=>'<article><div class="row"><strong>'+esc([p.code,p.name].filter(Boolean).join(' '))+'</strong>'+
@@ -873,7 +874,7 @@ function recurringReview(){
   const pending=dueRecurringPlans();
   if(!pending.length)return '';
   return '<details id="recurringReview" class="card dividend-review" '+(recurringReviewExpanded?'open':'')+'><summary>'+
-    '<strong class="brush blue">定期定額待確認</strong><small>'+fmt(pending.length)+' 筆</small></summary>'+
+    '<strong class="brush review-yellow">定期定額待確認</strong><small>'+fmt(pending.length)+' 筆</small></summary>'+
     pending.map(({plan:p,period,key,original,date})=>{
       const q=quote(p.code);
       const shares=q?estimate(p,account(p.account),q.price):null;
