@@ -90,6 +90,7 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 #session.welcome #sessionMessage{margin-top:8px}
 .brush.review-yellow:before{background:repeating-linear-gradient(177deg,#ffffff38 0 1px,transparent 1px 4px),#f4e3a6}
 .broker-check{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.holding-quote-time{color:var(--muted);font-size:.75rem;white-space:nowrap}
 </style>
 <main><section id="session" class="card welcome" aria-label="使用方式">
 <div id="welcomeHeading"><img class="welcome-icon" src="./icon-192.png" alt=""><h1 class="brush">股股有錢賺</h1></div>
@@ -738,7 +739,8 @@ function holdingCard(p,closed){
     (p.rebates?amountCell('已收手續費退佣',cash(p.rebates)):'')+
     (closed?amountCell('已實現損益',colored(p.realized)):'')+
     (p.shares?amountCell('含息總成本',cash(s.cost-s.div)):'')+
-    (p.shares&&q?amountCell('最新成交價',unitPrice(q.price)+' · '+esc(q.date+' '+q.time))+
+    (p.shares&&q?amountCell('最新成交價',unitPrice(q.price)+
+      '<small class="holding-quote-time">'+esc([q.date,q.time].filter(Boolean).join(' '))+'</small>')+
       amountCell('市值',cash(s.value)):'')+
     (p.shares&&q&&s.unrealized!==null?
       amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
