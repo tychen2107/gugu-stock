@@ -89,6 +89,7 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 #session.welcome #authButton{background:var(--coffee);color:white;border-color:var(--coffee)}
 #session.welcome #sessionMessage{margin-top:8px}
 .brush.review-yellow:before{background:repeating-linear-gradient(177deg,#ffffff38 0 1px,transparent 1px 4px),#f4e3a6}
+.broker-check{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
 </style>
 <main><section id="session" class="card welcome" aria-label="使用方式">
 <div id="welcomeHeading"><img class="welcome-icon" src="./icon-192.png" alt=""><h1 class="brush">股股有錢賺</h1></div>
@@ -101,7 +102,7 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 import { connectCloud } from "./cloud.js";
 'use strict';
 const labels={buy:'買入',sell:'賣出',div:'現金股息',stockDiv:'配股',opening:'期初持股',rec:'定期定額',odd:'單筆零股',lot:'單筆整張'};
-const blank=()=>({accounts:[],trades:[],plans:[],skippedPlanPeriods:[],quotes:{},closed:[],goal:30000,dividendFee:10});
+const blank=()=>({accounts:[],trades:[],plans:[],skippedPlanPeriods:[],quotes:{},closed:[],brokerChecks:{},goal:30000,dividendFee:10});
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -154,6 +155,27 @@ function closeInvestment(trades,key){
 function migrateClosedRounds(data){
   let trades=data.trades;
   for(const key of data.closed??[])trades=closeInvestment(trades,key);
+  const holdings=new Map();
+  for(const trade of trades){
+    if(trade.type==='div')continue;
+    const key=stockKey(trade);
+    if(!holdings.has(key))holdings.set(key,[]);
+    holdings.get(key).push(trade);
+  }
+  trades=trades.map(trade=>{
+    if(trade.type!=='div'||typeof trade.dividendKey!=='string')return trade;
+    const key=stockKey(trade), prefix=key+'|';
+    if(!trade.dividendKey.startsWith(prefix))return trade;
+    const exDate=trade.dividendKey.slice(prefix.length);
+    if(!/^\d{3}\/\d{2}\/\d{2}$/.test(exDate))return trade;
+    const rounds=dividendEntitlements(holdings.get(key)??[],exDate);
+    if(rounds.length!==1)return trade;
+    const {closedRound}=rounds[0];
+    if(closedRound)return {...trade,closedRound};
+    if(!trade.closedRound)return trade;
+    const {closedRound:previousRound,...activeTrade}=trade;
+    return activeTrade;
+  });
   return {...data,trades,closed:[]};
 }
 function positions(trades){
@@ -174,16 +196,17 @@ function positions(trades){
       if(!p.shares)p.hasOpening=false;
       let remaining=tx.shares;
       while(remaining>0){
-        const used=Math.min(remaining,p.lots[0]);
-        p.lots[0]-=used;
+        const lot=p.lots[0];
+        const used=Math.min(remaining,lot.shares);
+        lot.shares-=used;
         remaining-=used;
-        if(!p.lots[0])p.lots.shift();
+        if(!lot.shares)p.lots.shift();
       }
       p.cost=p.shares?p.cost-cost:0;
       p.realized+=tx.amount-tx.fee-tx.tax-cost;
     }else{
       p.shares+=tx.shares;
-      p.lots.push(tx.shares);
+      p.lots.push({shares:tx.shares,unitCost:tx.type==='stockDiv'?0:tx.amount/tx.shares});
       if(tx.type==='opening')p.hasOpening=true;
       else if(tx.type!=='stockDiv')p.tradeCost+=tx.amount;
       if(tx.type!=='stockDiv'){
@@ -529,17 +552,26 @@ function planDate(p,period=month){
 const defaultQuoteWorker='https://gugu-stock-quotes.tychen2107.workers.dev';
 const activeQuoteWorker=()=>state.quoteWorker||defaultQuoteWorker;
 const quote=code=>market.quotes[code]?.source==='mis'?market.quotes[code]:null;
+const confirmedBondEtfs=new Set(['00937B']);
+function estimatedSellTaxRate(code,date=today()){
+  if(confirmedBondEtfs.has(code)){
+    // Confirmed exemption period under Article 2-1.
+    if(date>='106/01/01'&&date<='115/12/31')return 0;
+    return null;
+  }
+  if(/^[1-9][0-9]{3}$/.test(code))return 3;
+  return /^00[0-9]{2,4}A?$/.test(code)?1:null;
+}
 function brokerEstimate(p,q){
   if(!p.shares)return {value:0,fee:0,tax:0};
   const broker=account(p.account);
   if(!q||!broker)return null;
-  const taxPerThousand=/^[1-9][0-9]{3}$/.test(p.code)?3:
-    /^00[0-9]{2,4}A?$/.test(p.code)?1:null;
+  const taxPerThousand=estimatedSellTaxRate(p.code);
   const priceInCents=Math.round(q.price*100);
   const result={value:0,fee:0,tax:taxPerThousand===null?null:0};
   // The broker report estimates each remaining purchase lot separately.
   // Preserve the account setting and interpret the imported 台企 decimal fraction for estimates only.
-  for(const shares of p.lots){
+  for(const {shares} of p.lots){
     const value=Math.floor(priceInCents*shares/100);
     const mode=shares%1000===0?'lot':'odd';
     result.value+=value;
@@ -573,6 +605,9 @@ function metrics(rows){
 }
 const amountCell=(label,value)=>'<div><small>'+label+'</small><div>'+value+'</div></div>';
 const twoDecimals=new Intl.NumberFormat('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+function fifoAverage(p){
+  return p.shares?p.lots.reduce((total,lot)=>total+lot.shares*lot.unitCost,0)/p.shares:null;
+}
 function holdingCard(p,closed){
   const q=quote(p.code), s=metrics([p]), id=roundKey(p);
   const name=p.name||securityName(p.code);
@@ -592,6 +627,8 @@ function holdingCard(p,closed){
       amountCell('預估賣出手續費／證交稅',cash(s.fee)+' ／ '+cash(s.tax))+
       amountCell('預估損益',colored(s.unrealized))+
       amountCell('預估報酬率',s.cost?twoDecimals.format(s.unrealized/s.cost*100)+'%':'—'):'')+'</div>'+
+    (!closed&&p.shares?'<div class="broker-check"><small>先進先出試算均價（不含手續費）</small> '+
+      '<strong>'+twoDecimals.format(fifoAverage(p))+'</strong></div>':'')+
     '<div class="row holding-actions">'+
     (closed?'<small>已結案 · 最後賣出 '+esc(p.lastSale)+'</small>':
       (!p.shares&&p.lastSale?btn('結案','archive',id):'')+btn('刪除股票','removeStock',id))+'</div></article>';
@@ -723,6 +760,15 @@ function refreshDividendsIfCodesChanged(){
 function dividendNet(shares, perShare, fee){
   return Math.max(0,Math.round(shares*perShare-fee));
 }
+function dividendEntitlements(trades,exDate){
+  const sharesByRound=new Map();
+  for(const trade of trades){
+    if(trade.type==='div'||trade.date>=exDate)continue;
+    const round=trade.closedRound;
+    sharesByRound.set(round,(sharesByRound.get(round)??0)+(trade.type==='sell'?-trade.shares:trade.shares));
+  }
+  return [...sharesByRound].filter(([,shares])=>shares>0).map(([closedRound,shares])=>({closedRound,shares}));
+}
 function pendingDividends(){
   const holdings=new Map(), posted=new Set();
   for(const tx of state.trades){
@@ -746,10 +792,10 @@ function pendingDividends(){
       const trades=holdings.get(holding);
       const key=holding+'|'+event.exDate;
       if(!trades||posted.has(key)||posted.has(holding+'|'+event.payDate))continue;
-      const shares=trades.reduce((total,tx)=>tx.date<event.exDate?
-        total+(tx.type==='sell'?-tx.shares:tx.shares):total,0);
-      if(shares<=0)continue;
-      pending.push({...event,name,key,account:a.id,shares,fee:state.dividendFee??10});
+      const rounds=dividendEntitlements(trades,event.exDate);
+      if(!rounds.length)continue;
+      const shares=rounds.reduce((total,round)=>total+round.shares,0);
+      pending.push({...event,name,key,account:a.id,shares,rounds,fee:state.dividendFee??10});
     }
   }
   return pending.sort((a,b)=>a.payDate.localeCompare(b.payDate)||a.code.localeCompare(b.code));
@@ -770,7 +816,8 @@ function reviewDividend(key){
   const p=pendingDividends().find(item=>item.key===key);
   if(!p)return;
   modal('核對配息 · '+p.code,'<p>除息 '+p.exDate+' · 公告發放 '+p.payDate+
-    '<br>每股 '+fmt(p.perShare,8)+' 元</p><div class="grid">'+
+    '<br>每股 '+fmt(p.perShare,8)+' 元'+
+    (p.rounds.length===1&&p.rounds[0].closedRound?'<br>入帳輪次：已結案持股':'')+'</p><div class="grid">'+
     input('shares','這次領息股數',p.shares,'number','required min="1" step="1"')+
     input('transferFee','這次匯費（元）',Math.round(p.fee),'number','required min="0" step="1"')+
     input('net','實際入帳金額',dividendNet(p.shares,p.perShare,Math.round(p.fee)),'number','required min="1" step="1"')+
@@ -778,13 +825,17 @@ function reviewDividend(key){
     input('note','備註（選填）','','text',''),data=>{
       const date=roc(data.date);
       if(p.payDate>today()||date>today())throw Error('尚未到發放日或入帳日不可晚於今天。');
-      if(!pendingDividends().some(item=>item.key===key))throw Error('這筆配息已確認或公告已更新。');
+      const current=pendingDividends().find(item=>item.key===key);
+      if(!current)throw Error('這筆配息已確認或公告已更新。');
+      if(current.rounds.length!==1)throw Error('除息前持股橫跨多個投資輪次，請先核對各輪次交易紀錄。');
+      const {closedRound}=current.rounds[0];
       if(state.trades.some(t=>t.type==='div'&&t.account===p.account&&t.code===p.code&&t.date===date)){
         throw Error('這個帳戶已有同一天的股息紀錄，請先核對是否重複。');
       }
       const trade={id:uid(),type:'div',account:p.account,code:p.code,name:p.name,date,mode:'odd',
         shares:0,amount:Number(data.net),fee:0,tax:0,note:data.note.trim(),dividendKey:key,
         dividendShares:Number(data.shares),dividendTransferFee:Number(data.transferFee)};
+      if(closedRound)trade.closedRound=closedRound;
       return save({...state,trades:[...state.trades,trade]});
     });
   const f=$('form').elements;
@@ -1138,6 +1189,16 @@ function validBackup(data){
       data.skippedPlanPeriods.some(key=>typeof key!=='string'||!/^[-\w]+\|\d{3}\/(0[1-9]|1[0-2])$/.test(key))))
     throw Error('備份的無扣款紀錄格式有誤。');
   const ids=new Set(data.accounts.map(a=>a.id));
+  if(data.brokerChecks!==undefined){
+    if(!data.brokerChecks||typeof data.brokerChecks!=='object'||Array.isArray(data.brokerChecks))
+      throw Error('備份的券商對帳格式有誤。');
+    for(const [key,check] of Object.entries(data.brokerChecks)){
+      const [accountId,code]=key.split('|');
+      if(!ids.has(accountId)||!code||key!==accountId+'|'+codeOf(code)||!check||
+         (check.average!==null&&!goodNumber(check.average)))throw Error('備份的券商對帳格式有誤。');
+      check.date=roc(check.date);
+    }
+  }
   for(const a of data.accounts){
     if(typeof a.name!=='string'||!a.name.trim()||!goodNumber(a.rate)||a.rate>100)throw Error('備份的券商設定有誤。');
     for(const m of ['rec','odd','lot'])if(!Number.isSafeInteger(a[m])||a[m]<0||
@@ -1306,7 +1367,9 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'archive':{
         const trades=closeInvestment(state.trades,id);
         if(trades!==state.trades&&confirm('結案這一輪投資？交易將保留在已結束，下次買進會從新一輪開始。')){
-          await save({...state,trades});
+          const brokerChecks={...state.brokerChecks};
+          delete brokerChecks[id];
+          await save({...state,trades,brokerChecks});
         }
         break;
       }
@@ -1316,7 +1379,9 @@ document.querySelector('main').addEventListener('click',async event=>{
         const activeTrade=t=>belongs(t)&&!t.closedRound;
         const trades=state.trades.filter(activeTrade).length, plans=state.plans.filter(belongs).length;
         if(!confirm('永久刪除 '+account(accountId)?.name+' 的 '+code+'？將刪除 '+trades+' 筆交易與 '+plans+' 個定期定額計畫。已實現損益和股息統計也會重新計算。'))break;
-        await save({...state,trades:state.trades.filter(x=>!activeTrade(x)),plans:state.plans.filter(x=>!belongs(x)),
+        const brokerChecks={...state.brokerChecks};
+        delete brokerChecks[id];
+        await save({...state,brokerChecks,trades:state.trades.filter(x=>!activeTrade(x)),plans:state.plans.filter(x=>!belongs(x)),
           closed:state.closed.filter(key=>key!==id)});break;
       }
       case 'quoteWorker':editQuoteWorker();break;
