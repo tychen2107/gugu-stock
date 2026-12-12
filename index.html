@@ -101,7 +101,6 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 <script src="./privacy.js"></script>
 <script type="module">
 import { connectCloud } from "./cloud.js";
-import { enableVaultExport } from "./vault-export.js";
 'use strict';
 const adjustmentLabels={split:'分割／反分割',reduction:'減資',rebate:'手續費退佣'};
 const labels={...adjustmentLabels,buy:'買入',sell:'賣出',div:'現金股息',stockDiv:'配股',opening:'期初持股',rec:'定期定額',odd:'單筆零股',lot:'單筆整張'};
@@ -1210,7 +1209,7 @@ function settings(){
         (a[m+'Rate']===undefined?'':'<span class="broker-fee-rate">'+fmt(a[m+'Rate'],6)+'%</span>')+
         '<span class="broker-fee-min">最低 '+cash(a[m])+'</span></small>').join('')+
       '</div></article>').join('')+
-    '<div class="row">'+btn('月股息目標 '+cash(state.goal),'goal')+btn('匯出備份','backup')+btn('匯入備份','restore')+'</div>'+
+    '<div class="row">'+btn('月股息目標 '+cash(state.goal),'goal')+btn('匯出 JSON 備份','backup')+btn('匯出 Excel 帳本','excelBackup')+btn('匯入備份','restore')+'</div>'+
     '<div class="row">'+btn('行情來源設定','quoteWorker')+btn('配息匯費 '+cash(state.dividendFee??10),'dividendFee')+
       btn('更新配息公告','dividendRefresh','',dividendFetching?'disabled':'')+'</div>'+
     (dividendStatus?'<p class="muted" role="status">'+esc(dividendStatus)+'</p>':'')+
@@ -1298,6 +1297,20 @@ async function refresh(){
     try{localStorage.setItem(publicKey,JSON.stringify(market))}catch{}
     if(hydrated)render();
   }
+}
+async function downloadExcel(){
+  const {buildLedgerWorkbook}=await import('./excel-backup.js');
+  const accountLabels=new Map(state.accounts.map(a=>[a.id,
+    state.accounts.some(other=>other.id!==a.id&&other.name===a.name)?a.name+'（'+a.id+'）':a.name]));
+  const round=entry=>entry.closedRound?'結案 '+entry.closedRound:'進行中';
+  const sorted=state.trades.slice().sort((a,b)=>a.date.localeCompare(b.date)||
+    Number(isShareAdjustment(b))-Number(isShareAdjustment(a)));
+  const rows=sorted.map(t=>[t.date,accountLabels.get(t.account)??t.account,t.code,t.name,round(t),
+    t.type==='buy'?'買進':labels[t.type],t.shares,t.amount,t.fee,t.tax,t.settlement,t.beforeShares,t.note]);
+  const blob=buildLedgerWorkbook(rows);
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url;a.download='股股有錢賺_Excel帳本_'+today().replaceAll('/','')+'.xlsx';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function download(){
   const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
@@ -1526,6 +1539,7 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'goal':modal('月股息目標',input('goal','目標金額（元）',state.goal,'number','required min="1" step="1"'),
         d=>save({...state,goal:Number(d.goal)}));break;
       case 'backup':download();break;
+      case 'excelBackup':await downloadExcel();break;
       case 'restore':restore();break;
     }
   }catch(err){status(err.message)}
@@ -1592,16 +1606,6 @@ function subscribe(user){
     if(token===epoch)sessionMessage.textContent='無法讀取雲端資料。請檢查 Firestore 和權限設定。 '+(error.code??'');
   });
 }
-enableVaultExport('stocks', () => {
-  if (!cloud || !session || localMode || !hydrated) return null;
-  const uid = session.uid;
-  return { uid, verify: () => cloud.reauthenticate(uid) };
-}, date => {
-  const roc = (Number(date.slice(0, 4)) - 1911).toString().padStart(3, '0') + '/' + date.slice(5).replace('-', '/');
-  const trades = state.trades.filter(trade => trade.date <= roc);
-  const amount = trades.length ? positions(trades).reduce((sum, position) => sum + (position.shares > 0 ? position.cost : 0), 0) : null;
-  return [{ id: 'stocks-total', name: '股股持有成本合計', currency: 'TWD', amount }];
-});
 sessionMessage.textContent='登入可跨裝置同步。本機模式可匯出備份。';
 try{
   cloud=await connectCloud();
