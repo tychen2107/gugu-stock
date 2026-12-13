@@ -91,6 +91,20 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 .brush.review-yellow:before{background:repeating-linear-gradient(177deg,#ffffff38 0 1px,transparent 1px 4px),#f4e3a6}
 .broker-check{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
 .holding-quote-time{color:var(--muted);font-size:.75rem;white-space:nowrap}
+.restore-preview{overflow-wrap:anywhere}
+.restore-preview dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:8px}
+.restore-preview dl div,.restore-safety{border:1px solid var(--line);padding:8px 10px;border-radius:10px}
+.restore-preview dt{font-size:.9em;color:var(--muted)}
+.restore-preview dd{margin:2px 0 0;font-weight:bold;font-variant-numeric:tabular-nums}
+.restore-warning.has-loss{padding:8px 10px;background:#f9ecd3;border-radius:10px;font-weight:bold}
+.restore-detail{margin:.55em 0;border-bottom:1px solid var(--line);padding:.3em 0}
+.restore-detail summary{cursor:pointer;font-weight:600}
+.restore-detail ul{padding-inline-start:1.35em}
+.restore-detail li{margin:.35em 0}
+.restore-detail small{display:block;color:var(--muted)}
+.restore-safety{margin:.7em 0}
+.restore-safety label{margin-top:.55em;display:flex;gap:.55em;align-items:baseline}
+.restore-safety input{width:auto;flex:none;accent-color:var(--coffee)}
 </style>
 <main><section id="session" class="card welcome" aria-label="使用方式">
 <div id="welcomeHeading"><img class="welcome-icon" src="./icon-192.png" alt=""><h1 class="brush">股股有錢賺</h1></div>
@@ -311,6 +325,7 @@ function enableDateReplacement(field){
 }
 function modal(title,fields,onSave){
   $('form button.primary').disabled=false;
+  $('form button.primary').textContent='儲存';
   $('#title').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';handler=onSave;
   $('#fields').querySelectorAll('input:is([name=date],[name=start],[name=end])').forEach(enableDateReplacement);
   if(!$('dialog').open)$('dialog').showModal();
@@ -1313,10 +1328,11 @@ async function downloadExcel(){
   a.href=url;a.download='股股有錢賺_Excel帳本_'+today().replaceAll('/','')+'.xlsx';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function download(){
-  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+function download(){downloadBackup(state);}
+function downloadBackup(snapshot,beforeRestore=false){
+  const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob), a=document.createElement('a');
-  a.href=url;a.download='股股有錢賺_資料備份_'+today().replaceAll('/','')+'.json';a.click();
+  a.href=url;a.download='股股有錢賺_'+(beforeRestore?'還原前備份_':'資料備份_')+today().replaceAll('/','')+'.json';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function validBackup(data){
@@ -1378,20 +1394,155 @@ function validBackup(data){
   data.closed=Array.isArray(data.closed)?[...new Set(data.closed.filter(id=>ended.has(id)))]:[];
 
 }
+const restoreStable=value=>JSON.stringify(value,(_,v)=>{
+  if(!v||typeof v!=='object'||Array.isArray(v))return v;
+  return Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]]));
+});
+function restoreDiff(current,next){
+  const result={same:0,missing:[],changed:[],added:[]};
+  const fieldGroups=[
+    ['trades','交易','list'],['accounts','券商帳戶','list'],['plans','定期定額','list'],
+    ['brokerChecks','券商對帳','map'],['quotes','手動行情','map'],
+    ['skippedPlanPeriods','無扣款紀錄','set'],['closed','結案標記','set']
+  ];
+  const records=(book,key,kind)=>kind==='list'?new Map((book[key]??[]).map(v=>[v.id,v])):
+    kind==='set'?new Map((book[key]??[]).map(v=>[v,v])):new Map(Object.entries(book[key]??{}));
+  for(const [key,label,kind] of fieldGroups){
+    const prior=records(current,key,kind), imported=records(next,key,kind);
+    for(const [id,from] of prior){
+      const to=imported.get(id),row={id,key,label,from,to};
+      if(!imported.has(id))result.missing.push(row);
+      else if(restoreStable(from)===restoreStable(to)){if(key==='trades')result.same++}
+      else result.changed.push(row);
+    }
+    for(const [id,to] of imported)if(!prior.has(id))result.added.push({id,key,label,to});
+    // List order can matter for same-day trades and for the order of account cards.
+    if(kind==='list'){
+      const commonOld=[...prior.keys()].filter(id=>imported.has(id));
+      const commonNew=[...imported.keys()].filter(id=>prior.has(id));
+      if(restoreStable(commonOld)!==restoreStable(commonNew))result.changed.push({id:key+'-order',key:'order',label:label+'順序',from:commonOld,to:commonNew});
+    }
+  }
+  const covered=new Set(fieldGroups.map(([k])=>k));
+  const settingLabels={goal:'月股息目標',dividendFee:'配息匯費',quoteWorker:'行情來源'};
+  for(const id of new Set([...Object.keys(current),...Object.keys(next)])){
+    if(covered.has(id))continue;
+    const from=current[id],to=next[id];
+    if(restoreStable(from)===restoreStable(to))continue;
+    result[!Object.hasOwn(next,id)?'missing':!Object.hasOwn(current,id)?'added':'changed']
+      .push({id,key:'setting',label:Object.hasOwn(settingLabels,id)?settingLabels[id]:'設定：'+id,from,to});
+  }
+  for(const rows of [result.missing,result.changed,result.added]){
+    rows.sort((a,b)=>Number(b.key==='trades')-Number(a.key==='trades')||
+      String(b.from?.date??b.to?.date??'').localeCompare(String(a.from?.date??a.to?.date??'')));
+  }
+  return result;
+}
+function restoreMissingMessage(rows){
+  const dates=rows.filter(r=>r.key==='trades').map(r=>r.from.date).sort();
+  const others=rows.length-dates.length;
+  const range=dates.length?(dates[0]===dates.at(-1)?dates[0]:dates[0]+'～'+dates.at(-1)):'';
+  return dates.length?'覆蓋後會少 '+dates.length+' 筆交易紀錄（'+range+'）'+(others?'，另有 '+others+' 項其他資料':''):
+    others?'覆蓋後會少 '+others+' 項其他資料':'沒有只存在於目前帳本的紀錄';
+}
+function restoreRowText(row,value){
+  if(value===undefined)return '—';
+  switch(row.key){
+    case 'trades':return [value.date,value.code,value.name,labels[value.type]??value.type,
+      value.shares?'股數 '+fmt(value.shares):'',unitPrice(value.amount),value.note?'備註：'+value.note:''].filter(Boolean).join(' · ');
+    case 'accounts':return value.name;
+    case 'plans':return [value.code,value.name,value.start?'起：'+value.start:'','每期 '+unitPrice(value.budget)].filter(Boolean).join(' · ');
+    case 'brokerChecks':return [row.id,value.date,'券商均價 '+unitPrice(value.average)].filter(Boolean).join(' · ');
+    case 'quotes':return [row.id,value.date,unitPrice(value.price)].filter(Boolean).join(' · ');
+    case 'order':return '共同紀錄排序不同';
+    default:return typeof value==='object'?JSON.stringify(value):String(value);
+  }
+}
+function restoreChanges(row){
+  const names={date:'日期',amount:'金額',shares:'股數',fee:'手續費',tax:'稅',note:'備註',name:'名稱',budget:'每期金額',
+    account:'券商帳戶',code:'股票代號',type:'類型',mode:'方式',closedRound:'結案輪次',settlement:'交割金額',average:'券商均價'};
+  if(row.key==='order')return '';
+  if(row.from&&row.to&&typeof row.from==='object'&&typeof row.to==='object'&&!Array.isArray(row.from)&&!Array.isArray(row.to)){
+    const changed=[...new Set([...Object.keys(row.from),...Object.keys(row.to)])].filter(k=>restoreStable(row.from[k])!==restoreStable(row.to[k]));
+    const text=v=>v===undefined?'未填':typeof v==='number'?fmt(v,8):typeof v==='object'?JSON.stringify(v):String(v);
+    return changed.map(k=>'<small>'+esc(Object.hasOwn(names,k)?names[k]:k)+'：'+esc(text(row.from[k]))+' → '+esc(text(row.to[k]))+'</small>').join('');
+  }
+  return '<small>'+esc(restoreRowText(row,row.from))+' → '+esc(restoreRowText(row,row.to))+'</small>';
+}
+function restoreRowHtml(row,group){
+  const lead=row.key==='trades'?'':row.label+'：';
+  return '<li><span>'+esc(lead+restoreRowText(row,row.from??row.to))+'</span>'+
+    (group==='changed'?restoreChanges(row):'')+'</li>';
+}
+function restorePreview(next,fileName,scope){
+  const snapshot=JSON.stringify(state),baseline=JSON.parse(snapshot),beforeRevision=revision,beforeLocal=localSnapshot;
+  const assertCurrent=()=>{
+    if(epoch!==scope.epoch||localMode!==scope.local||session?.uid!==scope.uid||!hydrated||
+        revision!==beforeRevision||JSON.stringify(state)!==snapshot||
+        (localMode&&localStorage.getItem(localBookKey)!==beforeLocal))
+      throw Error('目前帳本已變動。請取消後重新選檔並核對差異。');
+    if(busy)throw Error('帳本正在儲存，請稍後再試。');
+  };
+  assertCurrent();
+  const counts=restoreDiff({...blank(),...baseline},next);
+  const needsCopy=restoreStable({...blank(),...baseline})!==restoreStable(blank());
+  const last=book=>book.trades.reduce((latest,row)=>row.date>latest?row.date:latest,'')||'沒有交易紀錄';
+  const different=!!(counts.missing.length||counts.changed.length||counts.added.length);
+  const target=scope.local?'本機帳本':'Google 雲端帳本';
+  const sections=[['missing','僅目前有 · 覆蓋後會消失'],['changed','同一筆但內容不同 · 會以備份為準'],['added','僅備份有 · 覆蓋後會出現']];
+  const groups=sections.map(([key,label])=>counts[key].length?
+    '<details class="restore-detail"><summary>'+label+'（'+counts[key].length+'）</summary><ul data-restore-list="'+key+'"></ul>'+
+    (counts[key].length>30?'<button type="button" data-restore-more="'+key+'">再看 30 筆</button>':'')+'</details>':'').join('');
+  let backupRequested=false,applied=false;
+  modal('匯入差異', '<div class="restore-preview">'+
+    '<p class="muted">目標：'+target+'<br>檔案：'+esc(fileName)+'</p>'+
+    '<dl><div><dt>目前帳本最後一筆</dt><dd>'+last(baseline)+'</dd></div><div><dt>備份檔內最後一筆</dt><dd>'+last(next)+'</dd></div></dl>'+
+    '<p class="restore-warning'+(counts.missing.length?' has-loss':'')+'">'+restoreMissingMessage(counts.missing)+'</p>'+
+    (different?'<p class="muted">相同交易 '+counts.same+' 筆。只比對，不合併；覆蓋後以這份備份為準。</p>'+groups:'<p>兩份帳本沒有差異，不用覆蓋。</p>')+
+    (different&&needsCopy?'<div class="restore-safety"><button type="button" id="restoreDownload">下載還原前備份</button><label><input type="checkbox" name="rescueSaved" id="restoreChecked" value="yes" disabled required> 我已確認還原前備份已下載</label></div>':'')+'</div>',
+    async data=>{
+      assertCurrent();
+      if(!different||applied)return false;
+      if(needsCopy&&(!backupRequested||data.rescueSaved!=='yes'))throw Error('請先下載還原前備份，再勾選確認。');
+      await save(next);applied=true;status('備份已匯入。');
+    });
+  const submit=$('form button.primary');
+  submit.textContent='確認覆蓋';
+  submit.disabled=!different||needsCopy;
+  for(const [key] of sections){
+    const list=$('[data-restore-list="'+key+'"]');
+    if(!list)continue;
+    const more=$('[data-restore-more="'+key+'"]');
+    let offset=0;
+    const add=()=>{
+      list.insertAdjacentHTML('beforeend',counts[key].slice(offset,offset+30).map(r=>restoreRowHtml(r,key)).join(''));
+      offset+=30;
+      if(more)more.hidden=offset>=counts[key].length;
+    };
+    add();if(more)more.onclick=add;
+  }
+  const downloadButton=$('#restoreDownload');
+  if(downloadButton){
+    const checked=$('#restoreChecked');
+    downloadButton.onclick=()=>{
+      try{
+        assertCurrent();downloadBackup(baseline,true);
+        backupRequested=true;checked.disabled=false;$('#error').textContent='';
+      }catch(error){$('#error').textContent=error.message}
+    };
+    checked.onchange=()=>{submit.disabled=!backupRequested||!checked.checked};
+  }
+}
 function restore(){
-  const originalMode=localMode, originalUid=session?.uid;
+  const scope={local:localMode,uid:session?.uid,epoch};
   const chooser=document.createElement('input');
   chooser.type='file';chooser.accept='.json,application/json';
   chooser.onchange=async()=>{
     try{
-      if(!chooser.files[0])return;
-      const next=JSON.parse(await chooser.files[0].text());
+      const file=chooser.files[0];if(!file)return;
+      const next=JSON.parse((await file.text()).replace(/^\ufeff/,''));
       validBackup(next);
-      if(originalMode!==localMode||originalUid!==session?.uid)throw Error('帳本已切換，請重新選擇備份檔。');
-      const target=localMode?'目前的本機帳本':'目前 Google 帳戶的雲端帳本';
-      if(confirm('匯入會取代'+target+'。確定匯入嗎？')){
-        await save(migrateClosedRounds(next));status('備份已匯入。');
-      }
+      restorePreview(migrateClosedRounds({...blank(),...next}),file.name,scope);
     }catch(err){status('匯入失敗。'+(err.message??'請確認備份格式。'))}
   };
   chooser.click();

@@ -1,5 +1,5 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.21-excel-vault';
+const cacheName = prefix + ':v2.22-restore-preview';
 const shell = ['./', './index.html', './excel-backup.js', './vault-export.js', './cloud.js', './privacy.js', './privacy-lock.webp', './privacy-lock-base.webp', './privacy-lock-shackle.webp', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
