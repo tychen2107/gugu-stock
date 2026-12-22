@@ -116,7 +116,7 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 <script type="module">
 import { connectCloud } from "./cloud.js";
 import { enableVaultExport } from "./vault-export.js";
-import { publishDividends, isDividendLinkSetting, dividendApproval, clearDividends, dividendIdentity } from "./dividend-link.js";
+import { publishDividends, isDividendLinkSetting, dividendApproval, clearDividends, dividendIdentity, monthlyTradeTotals, tradeSummaryApproval, clearTradeSummary, isTradeSummarySetting, publishTradeSummary } from "./dividend-link.js";
 'use strict';
 const adjustmentLabels={split:'分割／反分割',reduction:'減資',rebate:'手續費退佣'};
 const labels={...adjustmentLabels,buy:'買入',sell:'賣出',div:'現金股息',stockDiv:'配股',opening:'期初持股',rec:'定期定額',odd:'單筆零股',lot:'單筆整張'};
@@ -289,8 +289,8 @@ const dividendLinkLocked=()=>!!$('#privacyLock[open]');
 function updateDividendLink(){
   if(localMode||!session)return;
   try{
-    if(dividendLinkLocked()){clearDividends(session,localStorage);return;}
-    if(hydrated)publishDividends({user:session,trades:state.trades,today:today(),revision},localStorage);
+    if(dividendLinkLocked()){clearDividends(session,localStorage);clearTradeSummary(session,localStorage);return;}
+    if(hydrated){const payload={user:session,trades:state.trades,today:today(),revision};publishDividends(payload,localStorage);publishTradeSummary(payload,localStorage);}
   }catch{}
 }
 const sourceLock=$('#privacyLock');
@@ -303,9 +303,10 @@ function dividendLinkSettings(){
   try{approved=dividendApproval(session,localStorage);}catch{return '';}
   return '<section class="card"><h2 class="brush blue">雲朵記帳股息連結</h2>'+
     '<p class="muted">只在同一瀏覽器、同一 Google 帳號顯示實際入帳股息，不分享預計股息、交易或券商資料。兩邊都要先允許；股股上鎖或登出時暫停顯示。</p>'+
-    btn(approved?'停止股息連結':'同意帶入雲朵記帳','dividendLinkApproval')+'</section>';
+    btn(approved?'停止股息連結':'同意帶入雲朵記帳','dividendLinkApproval')+'</section>'+
+    '<section class="card"><h2 class="brush blue">雲朵記帳交易統計連結</h2><p class="muted">另行授權，只分享每月買賣交割總額，不分享個股或券商明細，不計入生活收支。兩邊都要允許，股股上鎖或登出時暫停顯示。</p>'+btn(tradeSummaryApproval(session,localStorage)?'停止交易統計連結':'同意帶入交易統計','tradeSummaryApproval')+'</section>';
 }
-window.addEventListener('storage',event=>{if(isDividendLinkSetting(event,session))updateDividendLink();});
+window.addEventListener('storage',event=>{if(isDividendLinkSetting(event,session)||isTradeSummarySetting(event,session))updateDividendLink();});
 window.addEventListener('pageshow',updateDividendLink);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateDividendLink();});
 async function save(next){
@@ -352,9 +353,10 @@ function modal(title,fields,onSave){
   $('form button.primary').textContent='儲存';
   $('#title').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';handler=onSave;
   $('#fields').querySelectorAll('input:is([name=date],[name=start],[name=end])').forEach(enableDateReplacement);
-  if(!$('dialog').open)$('dialog').showModal();
+  if(!$('dialog').open){if(!window.history.state?.[dialogStateKey])window.history.pushState({...window.history.state,[dialogStateKey]:true},'');$('dialog').showModal();}
 }
 $('#close').onclick=()=>$('dialog').close();
+$('dialog').addEventListener('close',()=>{if(window.history.state?.[dialogStateKey]){dialogBackPending=true;window.history.back();}});
 $('form').onsubmit=async e=>{
   e.preventDefault();
   const submit=e.currentTarget.querySelector('button.primary');
@@ -1149,6 +1151,31 @@ function overview(){
     (ended.length?'<section class="card"><h2 class="brush">已結束</h2>'+
       ended.map(p=>holdingCard(p,true)).join('')+'</section>':'');
 }
+let txPeriod=today().slice(0,6),txAnnual=false;
+function chooseTradePeriod(annual){
+  const current=Number(today().slice(0,3)),selected=Number(txPeriod.slice(0,3));
+  const years=state.trades.filter(t=>['buy','sell'].includes(t.type)).map(t=>Number(t.date.slice(0,3)));
+  const first=Math.min(current,selected,...years);
+  const last=Math.max(current,selected,...years);
+  const ys=Array.from({length:last-first+1},(_,i)=>String(last-i).padStart(3,'0'));
+  const ms=Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0'));
+  modal(annual?'查詢年度交易':'選擇交易月份',select('year','民國年',ys.map(y=>[y,Number(y)+' 年']),String(selected).padStart(3,'0'))+
+    (annual?'':select('month','月份',ms.map(m=>[m,Number(m)+' 月']),txPeriod.slice(4,6))),data=>{
+    txAnnual=annual;txPeriod=data.year+'/'+(annual?txPeriod.slice(4,6):data.month);render();
+  });
+}
+function tradeSummaryCard(){
+  const year=Number(txPeriod.slice(0,3))+1911,month=txPeriod.slice(4,6),prefix=txAnnual?String(year)+'-':year+'-'+month;
+  const totals=monthlyTradeTotals(state.trades,today()).filter(r=>txAnnual?r.month.startsWith(prefix):r.month===prefix);
+  const buy=totals.reduce((a,r)=>a+r.buyCents,0)/100,sell=totals.reduce((a,r)=>a+r.sellCents,0)/100;
+  const money=v=>'NT$ '+fmt(v,2);
+  const title=Number(txPeriod.slice(0,3))+' 年'+(txAnnual?'':Number(month)+' 月');
+  const label=buy-sell>=0?'交易淨支出':'交易淨收入';
+  const byCode=new Map();
+  for(const t of state.trades){if(!['buy','sell'].includes(t.type)||t.date>today()||!t.date.startsWith((txAnnual?txPeriod.slice(0,3):txPeriod)+'/'))continue;const r=byCode.get(t.code)??{name:t.name||securityName(t.code),buy:0,sell:0,buyShares:0,sellShares:0};const v=settlementAmount(t);if(!Number.isFinite(v)||v<0)continue;r[t.type]+=Math.round(v*100);r[t.type+'Shares']+=t.shares;byCode.set(t.code,r);}
+  const detail=byCode.size?'<details><summary>各股票買賣明細</summary>'+[...byCode].sort(([a],[b])=>a.localeCompare(b)).map(([code,r])=>'<article><strong>'+esc(code+' '+r.name)+'</strong><div class="grid">'+amountCell('買入 '+fmt(r.buyShares)+' 股',money(r.buy/100))+amountCell('賣出 '+fmt(r.sellShares)+' 股',money(r.sell/100))+'</div></article>').join('')+'</details>':'';
+  return '<section class="card"><div class="row detail-header"><h2 class="brush blue">股票買賣統計</h2></div><div class="row">'+btn('選擇月份','chooseTradeMonth')+btn('年度查詢','chooseTradeYear')+'</div><p><strong>'+esc(title)+'</strong></p><div class="grid">'+amountCell('買入總額（含手續費）',money(buy))+amountCell('賣出總額（扣手續費、稅）',money(sell))+amountCell(label,money(Math.abs(buy-sell)))+'</div><small>依已登錄的買賣日期，優先使用實際交割金額；不含期初持股、股息、配股、退佣或尚未入帳的定期定額。非生活資金轉出。</small>'+detail+'</section>';
+}
 function history(){
   const list=state.trades.filter(t=>!filter||filter===roundKey(t)).slice().reverse().sort((a,b)=>b.date.localeCompare(a.date));
   const filterControls='<div class="row">'+select('tradeMode','篩選交易',[['','全部交易'],['single','單筆買進'],['rec','定期定額買進'],['odd','單筆零股'],['lot','單筆整張'],['div','現金股息'],['stockDiv','配股'],['opening','期初持股']],tradeMode)+(filter?btn('顯示所有股票','clear'):'')+'</div>';
@@ -1167,7 +1194,7 @@ function history(){
       '成交均價 NT$ '+twoDecimals.format(amount/shares)+'</strong> · 累計買進 '+fmt(shares)+' 股</p>';
   }
   const heading='<h2 class="brush blue">'+(filter?esc(filter.split('|')[1])+(filter.split('|')[2]?' 已結案明細':' 明細'):'交易紀錄')+'</h2>';
-  return '<section class="card">'+(filter?'<div class="row detail-header">'+heading+btn('‹ 返回總覽','backOverview')+'</div>':heading)+filterControls+averageSummary+
+  return (filter?'':tradeSummaryCard())+'<section class="card">'+(filter?'<div class="row detail-header">'+heading+btn('‹ 返回總覽','backOverview')+'</div>':heading)+filterControls+averageSummary+
     (items.length?'<div id="tradeList" class="trade-list" tabindex="0" role="region" aria-label="交易明細清單">'+items.map(t=>{
       const name=t.name||securityName(t.code);
       const note=String(t.note??'').trim();
@@ -1572,15 +1599,24 @@ function restore(){
   chooser.click();
 }
 let overviewScroll=0, overviewAnchor=null;
-const detailStateKey='guguHoldingDetail';
+const detailStateKey='guguHoldingDetail',tabStateKey='guguTab',dialogStateKey='guguDialog';
+let dialogBackPending=false;
+function navigationBase(){const next={...window.history.state};delete next[detailStateKey];delete next[tabStateKey];delete next[dialogStateKey];return next;}
+function navigateTab(id){
+  if(id==='總覽'){if(window.history.state?.[detailStateKey]||window.history.state?.[tabStateKey]){window.history.back();return;}returnToOverview();return;}
+  if(tab==='總覽'){overviewScroll=window.scrollY;overviewAnchor=null;}
+  const dest={...navigationBase(),[tabStateKey]:id};
+  if(window.history.state?.[detailStateKey]||window.history.state?.[tabStateKey])window.history.replaceState(dest,'');else window.history.pushState(dest,'');
+  tab=id;filter='';tradeMode='';status('');render();window.scrollTo(0,0);
+}
 function showHoldingDetail(id){
   overviewScroll=window.scrollY;
   const card=document.getElementById('holding-'+id);
   overviewAnchor=card?{id,offset:card.getBoundingClientRect().top}:null;
   const navigation=window.history;
   if('scrollRestoration' in navigation)navigation.scrollRestoration='manual';
-  const destination={...navigation.state,[detailStateKey]:id};
-  if(navigation.state?.[detailStateKey])navigation.replaceState(destination,'');
+  const destination={...navigationBase(),[detailStateKey]:id};
+  if(navigation.state?.[detailStateKey]||navigation.state?.[tabStateKey])navigation.replaceState(destination,'');
   else navigation.pushState(destination,'');
   tab='交易';filter=id;tradeMode='';render();
   window.scrollTo(0,0);
@@ -1595,12 +1631,15 @@ function returnToOverview(){
   });
 }
 window.addEventListener('popstate',event=>{
+  if(dialogBackPending){dialogBackPending=false;return;}
   if(!hydrated)return;
+  if($('dialog').open&&!event.state?.[dialogStateKey]){$('dialog').close();return;}
+  if(event.state?.[dialogStateKey]){const clean={...event.state};delete clean[dialogStateKey];window.history.replaceState(clean,'');}
   const id=event.state?.[detailStateKey];
   if(id&&state.trades.some(t=>roundKey(t)===id)){
     tab='交易';filter=id;tradeMode='';render();
     window.scrollTo(0,0);
-  }else returnToOverview();
+  }else if(['交易','定期定額','設定'].includes(event.state?.[tabStateKey])){tab=event.state[tabStateKey];filter='';tradeMode='';render();window.scrollTo(0,0);}else returnToOverview();
 });
 $('#newTx').onclick=()=>{
   if(tab!=='交易'||!filter){editTx();return}
@@ -1614,7 +1653,7 @@ document.querySelector('main').addEventListener('click',async event=>{
   const {action,id}=button.dataset;
   try{
     switch(action){
-      case 'tab':tab=id;filter='';status('');render();break;
+      case 'tab':navigateTab(id);break;
       case 'month':moveMonth(Number(id));break;
       case 'detail':showHoldingDetail(id);break;
       case 'backOverview':
@@ -1706,6 +1745,8 @@ document.querySelector('main').addEventListener('click',async event=>{
       }
       case 'quoteWorker':editQuoteWorker();break;
       case 'refresh':refresh();break;
+      case 'chooseTradeMonth':chooseTradePeriod(false);break;
+      case 'chooseTradeYear':chooseTradePeriod(true);break;
       case 'chooseDividendMonth':chooseDividendPeriod(false);break;
       case 'chooseDividendYear':chooseDividendPeriod(true);break;
       case 'dividendLinkApproval':{
@@ -1713,6 +1754,10 @@ document.querySelector('main').addEventListener('click',async event=>{
         dividendApproval(session,localStorage,!dividendApproval(session,localStorage));
         updateDividendLink();render();
         break;
+      }
+      case 'tradeSummaryApproval':{
+        if(!dividendIdentity(session)||!hydrated||localMode||dividendLinkLocked())break;
+        tradeSummaryApproval(session,localStorage,!tradeSummaryApproval(session,localStorage));updateDividendLink();render();break;
       }
       case 'dividendRefresh':refreshDividends(true);break;
       case 'confirmDividend':reviewDividend(id);break;
@@ -1743,8 +1788,9 @@ function showAccountMode(mode){
   authButton.textContent=mode==='cloud'?'登出':'使用 Google 登入';
 }
 function resetWorkspace(){
+  dialogBackPending=false;window.history.replaceState(navigationBase(),'');
   tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';holdingQuery='';
-  overviewScroll=0;overviewAnchor=null;checkedDividendCodes='';dividendStatus='';
+  txPeriod=today().slice(0,6);txAnnual=false;overviewScroll=0;overviewAnchor=null;checkedDividendCodes='';dividendStatus='';
   dividendEvents=mergeDividendAnnouncements([]);
 }
 function openWorkspace(){
@@ -1769,7 +1815,7 @@ function subscribe(user){
   stopSync?.();
   $('dialog').close();
   if(session&&dividendIdentity(session)!==dividendIdentity(user)){
-    try{clearDividends(session,localStorage);}catch{}
+    try{clearDividends(session,localStorage);clearTradeSummary(session,localStorage);}catch{}
   }
   localMode=false;session=user;hydrated=false;revision=0;state=blank();
   if(dividendLinkLocked())updateDividendLink();

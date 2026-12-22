@@ -57,3 +57,39 @@ export function clearDividends(user,storage){
   const id=dividendIdentity(user);
   if(id)storage.removeItem(prefix+id);
 }
+
+// Separate opt-in, monthly aggregates only; no transaction IDs, ticker, account or positions.
+const tradePrefix='gugu-trade-summary-v1:', tradeEnable='gugu-trade-summary-enabled-v1:', tradeSource='gugu-trade-summary-approved-v1:';
+export function monthlyTradeTotals(trades,today){
+  if(!Array.isArray(trades)||!iso(today))return [];
+  const months=new Map();
+  for(const t of trades){
+    if(!t||!['buy','sell'].includes(t.type)||!iso(t.date)||t.date>today)continue;
+    const raw=t.settlement??(t.type==='sell'?t.amount-t.fee-t.tax:t.amount+t.fee);
+    if(typeof raw!=='number'||!Number.isFinite(raw)||raw<0||raw>Number.MAX_SAFE_INTEGER/100)continue;
+    const period=iso(t.date).slice(0,7),row=months.get(period)??{month:period,buyCents:0,sellCents:0};
+    const key=t.type==='buy'?'buyCents':'sellCents';
+    row[key]+=Math.round(raw*100);
+    if(!Number.isSafeInteger(row[key]))throw Error('交易總額超過安全計算範圍。');
+    months.set(period,row);
+  }
+  return [...months.values()].sort((a,b)=>a.month.localeCompare(b.month));
+}
+export function tradeSummaryApproval(user,storage,approved){
+ const id=dividendIdentity(user);if(!id)return false;
+ if(approved===true)storage.setItem(tradeSource+id,'1');
+ if(approved===false){storage.removeItem(tradeSource+id);clearTradeSummary(user,storage);}
+ return storage.getItem(tradeSource+id)==='1';
+}
+export function clearTradeSummary(user,storage){const id=dividendIdentity(user);if(id)storage.removeItem(tradePrefix+id);}
+export function isTradeSummarySetting(event,user){const id=dividendIdentity(user);return !!id&&(event.key===null||event.key===tradeEnable+id||event.key===tradeSource+id);}
+export function publishTradeSummary({user,trades,today,revision},storage){
+ const id=dividendIdentity(user);if(!id||!Number.isSafeInteger(revision)||revision<0)return false;
+ try{
+  if(storage.getItem(tradeEnable+id)!=='1'||storage.getItem(tradeSource+id)!=='1'){clearTradeSummary(user,storage);return false;}
+  const key=tradePrefix+id,old=storage.getItem(key);let prior;try{prior=JSON.parse(old);}catch{}
+  if(prior?.version===1&&prior.revision>revision)return false;
+  const next=JSON.stringify({version:1,revision,months:monthlyTradeTotals(trades,today)});
+  if(old!==next)storage.setItem(key,next);return true;
+ }catch{return false;}
+}

@@ -1,5 +1,5 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.23-dividend-link';
+const cacheName = prefix + ':v2.24-trade-summary-nav';
 const shell = ['./', './index.html', './excel-backup.js', './vault-export.js', './dividend-link.js', './cloud.js', './privacy.js', './privacy-lock.webp', './privacy-lock-base.webp', './privacy-lock-shackle.webp', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
