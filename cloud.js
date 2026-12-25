@@ -15,6 +15,7 @@ export async function connectCloud() {
   const store = db.getFirestore(firebase);
   const ref = uid => db.doc(store, 'stockJournalUsers', uid);
   return {
+    currentUser: () => login.currentUser,
     observe: callback => auth.onAuthStateChanged(login, callback),
     login: () => auth.signInWithPopup(login, new auth.GoogleAuthProvider()),
     logout: () => auth.signOut(login),

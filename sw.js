@@ -1,6 +1,6 @@
 const prefix = 'stock-journal-shell:' + self.registration.scope;
-const cacheName = prefix + ':v2.26-multilevel-back';
-const shell = ['./', './index.html', './excel-backup.js', './vault-export.js', './dividend-link.js', './dividend-link.js?v=2.25', './cloud.js', './privacy.js', './privacy-lock.webp', './privacy-lock-base.webp', './privacy-lock-shackle.webp', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const cacheName = prefix + ':v2.27-vault-account-safety';
+const shell = ['./', './index.html', './excel-backup.js', './vault-export.js?v=2.27', './dividend-link.js', './dividend-link.js?v=2.25', './cloud.js?v=2.27', './privacy.js', './privacy-lock.webp', './privacy-lock-base.webp', './privacy-lock-shackle.webp', './firebase-config.js', './install.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'})))).then(() => self.skipWaiting()));

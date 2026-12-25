@@ -114,8 +114,8 @@ section#session.welcome{max-width:480px;margin:clamp(32px,12vh,96px) auto 20px;p
 <dialog><form><h2 id="title"></h2><div id="fields"></div><div id="error" class="error" role="alert"></div><div class="row"><button type="button" id="close">取消</button><button class="primary">儲存</button></div></form></dialog>
 <script src="./privacy.js"></script>
 <script type="module">
-import { connectCloud } from "./cloud.js";
-import { enableVaultExport } from "./vault-export.js";
+import { connectCloud } from "./cloud.js?v=2.27";
+import { enableVaultExport } from "./vault-export.js?v=2.27";
 import { publishDividends, isDividendLinkSetting, dividendApproval, clearDividends, dividendIdentity, monthlyTradeTotals, tradeSummaryApproval, tradeDailyApproval, clearTradeSummary, isTradeSummarySetting, publishTradeSummary } from "./dividend-link.js?v=2.25";
 'use strict';
 const adjustmentLabels={split:'分割／反分割',reduction:'減資',rebate:'手續費退佣'};
@@ -1859,7 +1859,11 @@ function subscribe(user){
 enableVaultExport('stocks', () => {
   if (!cloud || !session || localMode || !hydrated) return null;
   const uid = session.uid;
-  return { uid, verify: () => cloud.reauthenticate(uid) };
+  const current = cloud.currentUser?.();
+  const googleId = current?.providerData?.find(provider => provider.providerId === 'google.com')?.uid;
+  if (!/^\d{5,40}$/.test(googleId || '') || current?.uid !== uid || observedUser?.uid !== uid ||
+      session.providerData?.find(provider => provider.providerId === 'google.com')?.uid !== googleId) return null;
+  return { uid, googleId, scope: epoch, verify: () => cloud.reauthenticate(uid) };
 }, date => {
   const roc = (Number(date.slice(0, 4)) - 1911).toString().padStart(3, '0') + '/' + date.slice(5).replace('-', '/');
   const trades = state.trades.filter(trade => trade.date <= roc);
