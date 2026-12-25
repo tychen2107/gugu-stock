@@ -353,10 +353,10 @@ function modal(title,fields,onSave){
   $('form button.primary').textContent='儲存';
   $('#title').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';handler=onSave;
   $('#fields').querySelectorAll('input:is([name=date],[name=start],[name=end])').forEach(enableDateReplacement);
-  if(!$('dialog').open){if(!window.history.state?.[dialogStateKey])window.history.pushState({...window.history.state,[dialogStateKey]:true},'');$('dialog').showModal();}
+  if(!$('dialog').open){$('dialog').showModal();syncStockBack();}
 }
 $('#close').onclick=()=>$('dialog').close();
-$('dialog').addEventListener('close',()=>{if(window.history.state?.[dialogStateKey]){dialogBackPending=true;window.history.back();}});
+$('dialog').addEventListener('close',()=>syncStockBack());
 $('form').onsubmit=async e=>{
   e.preventDefault();
   const submit=e.currentTarget.querySelector('button.primary');
@@ -1599,27 +1599,36 @@ function restore(){
   chooser.click();
 }
 let overviewScroll=0, overviewAnchor=null;
-const detailStateKey='guguHoldingDetail',tabStateKey='guguTab',dialogStateKey='guguDialog';
-let dialogBackPending=false;
-function navigationBase(){const next={...window.history.state};delete next[detailStateKey];delete next[tabStateKey];delete next[dialogStateKey];return next;}
+// Store route snapshots in memory only. No brokerage account or holding ID in browser history.
+const stockNavToken=Math.random().toString(36).slice(2),stockTrail=[];
+let stockActiveDepth=0,stockMoving=false,stockHandling=false;
+function stockHistoryDepth(){const s=window.history.state;return s?.guguBack26===stockNavToken&&Number.isSafeInteger(s.stockDepth)?s.stockDepth:0;}
+function stockDepth(){return stockTrail.length+Number($('dialog').open);}
+function stockMove(n){if(n){stockMoving=true;window.history.go(n)}}
+function syncStockBack(){
+  if(stockMoving||stockHandling)return;
+  const want=stockDepth(),current=stockHistoryDepth();stockActiveDepth=current;
+  if(want<current){stockMove(want-current);return;}
+  for(let i=current+1;i<=want;i++){window.history.pushState({guguBack26:stockNavToken,stockDepth:i},'');stockActiveDepth=i;}
+}
+function captureStockPage(){return {tab,filter,tradeMode,txPeriod,txAnnual,scroll:window.scrollY};}
 function navigateTab(id){
-  if(id==='總覽'){if(window.history.state?.[detailStateKey]||window.history.state?.[tabStateKey]){window.history.back();return;}returnToOverview();return;}
+  if(id==='總覽'){stockTrail.length=0;returnToOverview();syncStockBack();return;}
+  if(id===tab&&!filter)return;
   if(tab==='總覽'){overviewScroll=window.scrollY;overviewAnchor=null;}
-  const dest={...navigationBase(),[tabStateKey]:id};
-  if(window.history.state?.[detailStateKey]||window.history.state?.[tabStateKey])window.history.replaceState(dest,'');else window.history.pushState(dest,'');
-  tab=id;filter='';tradeMode='';status('');render();window.scrollTo(0,0);
+  stockTrail.push(captureStockPage());
+  tab=id;filter='';tradeMode='';status('');render();window.scrollTo(0,0);syncStockBack();
 }
 function showHoldingDetail(id){
-  overviewScroll=window.scrollY;
-  const card=document.getElementById('holding-'+id);
-  overviewAnchor=card?{id,offset:card.getBoundingClientRect().top}:null;
-  const navigation=window.history;
-  if('scrollRestoration' in navigation)navigation.scrollRestoration='manual';
-  const destination={...navigationBase(),[detailStateKey]:id};
-  if(navigation.state?.[detailStateKey]||navigation.state?.[tabStateKey])navigation.replaceState(destination,'');
-  else navigation.pushState(destination,'');
-  tab='交易';filter=id;tradeMode='';render();
-  window.scrollTo(0,0);
+  if(tab==='交易'&&filter===id)return;
+  if(tab==='總覽'){
+    overviewScroll=window.scrollY;
+    const card=document.getElementById('holding-'+id);
+    overviewAnchor=card?{id,offset:card.getBoundingClientRect().top}:null;
+  }
+  if('scrollRestoration' in window.history)window.history.scrollRestoration='manual';
+  stockTrail.push(captureStockPage());
+  tab='交易';filter=id;tradeMode='';render();window.scrollTo(0,0);syncStockBack();
 }
 function returnToOverview(){
   tab='總覽';filter='';tradeMode='';render();
@@ -1630,16 +1639,21 @@ function returnToOverview(){
     window.scrollTo(0,Math.max(0,target));
   });
 }
-window.addEventListener('popstate',event=>{
-  if(dialogBackPending){dialogBackPending=false;return;}
-  if(!hydrated)return;
-  if($('dialog').open&&!event.state?.[dialogStateKey]){$('dialog').close();return;}
-  if(event.state?.[dialogStateKey]){const clean={...event.state};delete clean[dialogStateKey];window.history.replaceState(clean,'');}
-  const id=event.state?.[detailStateKey];
-  if(id&&state.trades.some(t=>roundKey(t)===id)){
-    tab='交易';filter=id;tradeMode='';render();
-    window.scrollTo(0,0);
-  }else if(['交易','定期定額','設定'].includes(event.state?.[tabStateKey])){tab=event.state[tabStateKey];filter='';tradeMode='';render();window.scrollTo(0,0);}else returnToOverview();
+function stockBackOne(){
+  if($('dialog').open){$('dialog').close();return;}
+  const p=stockTrail.pop();
+  if(!p||p.tab==='總覽'){returnToOverview();return;}
+  tab=p.tab;filter=p.filter&&state.trades.some(t=>roundKey(t)===p.filter)?p.filter:'';
+  tradeMode=p.tradeMode;txPeriod=p.txPeriod;txAnnual=p.txAnnual;
+  render();window.scrollTo(0,p.scroll||0);
+}
+window.addEventListener('popstate',()=>{
+  const landed=stockHistoryDepth(),prior=stockActiveDepth;stockActiveDepth=landed;
+  if(stockMoving){stockMoving=false;syncStockBack();return;}
+  if(landed>=prior||!hydrated){syncStockBack();return;}
+  stockHandling=true;try{stockBackOne();}finally{stockHandling=false;}
+  const want=stockDepth();if(want>landed&&want<=prior){stockMove(want-landed);return;}
+  syncStockBack();
 });
 $('#newTx').onclick=()=>{
   if(tab!=='交易'||!filter){editTx();return}
@@ -1657,8 +1671,7 @@ document.querySelector('main').addEventListener('click',async event=>{
       case 'month':moveMonth(Number(id));break;
       case 'detail':showHoldingDetail(id);break;
       case 'backOverview':
-        if(window.history.state?.[detailStateKey])window.history.back();
-        else returnToOverview();
+        navigateTab('總覽');
         break;
       case 'clear':filter='';render();break;
       case 'newAccount':editAccount();break;
@@ -1792,7 +1805,7 @@ function showAccountMode(mode){
   authButton.textContent=mode==='cloud'?'登出':'使用 Google 登入';
 }
 function resetWorkspace(){
-  dialogBackPending=false;window.history.replaceState(navigationBase(),'');
+  stockTrail.length=0;syncStockBack();
   tab='總覽';filter='';tradeMode='';month=today().slice(0,6);dividendYear='';holdingQuery='';
   txPeriod=today().slice(0,6);txAnnual=false;overviewScroll=0;overviewAnchor=null;checkedDividendCodes='';dividendStatus='';
   dividendEvents=mergeDividendAnnouncements([]);
